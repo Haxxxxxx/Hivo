@@ -6,7 +6,9 @@ import {
   CheckSquare,
   ChevronRight,
   Cloud,
+  Copy,
   Folder,
+  FolderOpen,
   Download,
   FolderSearch,
   LayoutTemplate,
@@ -18,6 +20,7 @@ import {
   Search,
   Square,
   Star,
+  Trash2,
   X,
 } from "lucide-react";
 import { useAppStore, type SortKey, type StatusFilter } from "../store/useAppStore";
@@ -42,6 +45,8 @@ import {
   missingSamples,
   songLabel,
 } from "../lib/songs";
+import { resolveBoards } from "../lib/pipeline";
+import { duplicateGroups } from "../lib/duplicates";
 import type { ProjectInfo, SongStatus } from "../types";
 import { ConfirmButton, StatusDot, StatusSelect, btn, btnPrimary } from "./ui";
 import { Chip, MixdownBadge, Toggle } from "../ui";
@@ -63,9 +68,12 @@ const T = dict(
     issues: (n: number) => `Issues (${n})`,
     archived: (n: number) => `Archived (${n})`,
     templates: (n: number) => `Templates (${n})`,
+    duplicates: (n: number) => `Duplicates (${n})`,
+    leftovers: "Leftovers",
     all: "All",
     selected: (n: number) => `${n} selected`,
     setStatus: "Set status",
+    pipeline: "Pipeline",
     addToRelease: "Add to release",
     crew: "Crew",
     shareWith: (crew: string | null) => `Share with ${crew}`,
@@ -75,6 +83,11 @@ const T = dict(
     archive: "Archive",
     archiveSelected: "Archive selected",
     unarchiveSelected: "Unarchive selected",
+    deleteN: (n: number) => `Delete ${n}`,
+    deleteConfirmN: (n: number) => `Move ${n} song${plural(n, "", "s")} and their backups to the Trash?`,
+    deletedN: (n: number) => `${n} song${plural(n, "", "s")} deleted`,
+    keptN: (n: number) => `${n} folder${plural(n, "", "s")} still hold${plural(n, "s", "")} recordings or mixdowns`,
+    deleteFolders: "Delete those folders too",
     packageTitle: "Zip each selected song with its samples",
     packageN: (n: number) => `Package ${n}`,
     rendering: "Rendering…",
@@ -133,9 +146,12 @@ const T = dict(
     issues: (n: number) => `Problèmes (${n})`,
     archived: (n: number) => `Archivés (${n})`,
     templates: (n: number) => `Templates (${n})`,
+    duplicates: (n: number) => `Doublons (${n})`,
+    leftovers: "Restes",
     all: "Tous",
     selected: (n: number) => `${n} sélectionné${plural(n, "", "s")}`,
     setStatus: "Changer l'étape",
+    pipeline: "Pipeline",
     addToRelease: "Ajouter à une sortie",
     crew: "Crew",
     shareWith: (crew: string | null) => `Partager avec ${crew}`,
@@ -147,6 +163,11 @@ const T = dict(
     archive: "Archiver",
     archiveSelected: "Archiver la sélection",
     unarchiveSelected: "Désarchiver la sélection",
+    deleteN: (n: number) => `Supprimer ${n}`,
+    deleteConfirmN: (n: number) => `Envoyer ${n} son${plural(n, "", "s")} et leurs sauvegardes à la corbeille ?`,
+    deletedN: (n: number) => `${n} son${plural(n, "", "s")} supprimé${plural(n, "", "s")}`,
+    keptN: (n: number) => `${n} dossier${plural(n, "", "s")} contien${plural(n, "t", "nent")} encore des enregistrements ou des mixdowns`,
+    deleteFolders: "Supprimer aussi ces dossiers",
     packageTitle: "Zipper chaque son sélectionné avec ses samples",
     packageN: (n: number) => `Pack zip (${n})`,
     rendering: "Rendu en cours…",
@@ -237,6 +258,7 @@ export function LibraryView() {
   );
   const projects = useAppStore((s) => s.projects);
   const workspace = useAppStore((s) => s.workspace);
+  const setView = useAppStore((s) => s.setView);
   const scanning = useAppStore((s) => s.scanning);
   const search = useAppStore((s) => s.search);
   const setSearch = useAppStore((s) => s.setSearch);
@@ -244,6 +266,11 @@ export function LibraryView() {
   const toggleSelected = useAppStore((s) => s.toggleSelected);
   const selectAll = useAppStore((s) => s.selectAll);
   const clearSelection = useAppStore((s) => s.clearSelection);
+  const moveSongToPipelineBoard = useAppStore((s) => s.moveSongToPipelineBoard);
+  const deleteProjects = useAppStore((s) => s.deleteProjects);
+  const [deleted, setDeleted] = useState<string | null>(null);
+  const [kept, setKept] = useState<string[]>([]);
+  const deleteSongFolders = useAppStore((s) => s.deleteSongFolders);
   const rescan = useAppStore((s) => s.rescan);
   const startRender = useAppStore((s) => s.startRender);
   const rendering = useAppStore((s) => s.rendering);
@@ -361,6 +388,7 @@ export function LibraryView() {
   // can hide some, and they must not be changed (or rendered) unseen.
   const selectedPaths = useMemo(() => filtered.filter((p) => selected.has(p.path)).map((p) => p.path), [filtered, selected]);
   const hiddenSelected = selected.size - selectedPaths.length;
+  const boards = useMemo(() => resolveBoards(workspace).boards, [workspace]);
   const unreachable = useAppStore((s) => s.unreachable);
   const skippedLinks = useAppStore((s) => s.skippedLinks);
   const repointFolder = useAppStore((s) => s.repointFolder);
@@ -388,6 +416,9 @@ export function LibraryView() {
   }
 
   const t = tr(T);
+  // Offered only when there is something to review, like the toggles above.
+  const dupCount = useMemo(() => duplicateGroups(projects).length, [projects]);
+
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-rule px-6 py-3 [&_button]:whitespace-nowrap">
@@ -429,6 +460,17 @@ export function LibraryView() {
             <LayoutTemplate size={14} /> {t.templates(templateCount)}
           </Toggle>
         )}
+        {dupCount > 0 && (
+          <button onClick={() => setView("duplicates")} className={btn}>
+            <Copy size={14} /> {t.duplicates(dupCount)}
+          </button>
+        )}
+        {/* Always offered, unlike the others: a leftover folder is invisible
+            to the library by definition — its song is gone — so there is no
+            count to gate it on without looking at the disk. */}
+        <button onClick={() => setView("leftovers")} className={btn}>
+          <FolderOpen size={14} /> {t.leftovers}
+        </button>
 
       </div>
 
@@ -487,6 +529,19 @@ export function LibraryView() {
             options={[{ value: "", label: UNSORTED.label }, ...STATUSES.map((s) => ({ value: s.id, label: s.label }))]}
             onPick={(v) => setStatus(selectedPaths, (v || undefined) as SongStatus | undefined)}
           />
+          {/* Only with somewhere to move to. This is how a new pipeline gets
+              filled: making one and then moving songs in one at a time
+              would be nobody's idea of a good evening. */}
+          {boards.length > 1 && (
+            <BulkSelect
+              label={t.pipeline}
+              options={boards.map((b) => ({ value: b.id, label: b.name }))}
+              onPick={(id) => {
+                for (const path of selectedPaths) moveSongToPipelineBoard(path, id);
+                clearSelection();
+              }}
+            />
+          )}
           {workspace.albums.length > 0 && (
             <BulkSelect
               label={t.addToRelease}
@@ -523,6 +578,58 @@ export function LibraryView() {
               clearSelection();
             }}
           />
+          {/* Last of the bulk actions and set apart, because it is the one
+              that destroys work. Songs go to the Recycle Bin with their
+              backups; exported mixdowns stay. A drive without a Recycle
+              Bin is refused by the Rust side and has to be confirmed from
+              the song's own panel, where the consequence can be spelled
+              out for one named song rather than a count. */}
+          <ConfirmButton
+            disabled={demoMode || selectedPaths.length === 0}
+            label={
+              <>
+                <Trash2 size={13} /> {t.deleteN(selectedPaths.length)}
+              </>
+            }
+            confirmLabel={t.deleteConfirmN(selectedPaths.length)}
+            onConfirm={async () => {
+              try {
+                const r = await deleteProjects(selectedPaths);
+                clearSelection();
+                setError(null);
+                setDeleted(t.deletedN(r.deleted));
+                // Reported, never taken quietly: these hold the takes
+                // recorded into the song and the mixdown bounced out of it.
+                setKept(r.kept.map((k) => k.path));
+              } catch (e) {
+                setError(errorText(e));
+              }
+            }}
+            className={`${btn} py-1 text-xs text-red-300 hover:bg-red-500/10`}
+          />
+          {deleted && (
+            <span role="status" className="text-xs text-engrave">
+              {deleted}
+            </span>
+          )}
+          {kept.length > 0 && (
+            <>
+              <span className="text-xs text-amber-300">{t.keptN(kept.length)}</span>
+              <ConfirmButton
+                label={t.deleteFolders}
+                confirmLabel={t.deleteFolders}
+                onConfirm={async () => {
+                  try {
+                    await deleteSongFolders(kept);
+                    setKept([]);
+                  } catch (e) {
+                    setError(errorText(e));
+                  }
+                }}
+                className={`${btn} py-1 text-xs text-red-300 hover:bg-red-500/10`}
+              />
+            </>
+          )}
           <button
             onClick={() => startPackage(selectedPaths).catch((e) => setError(errorText(e)))}
             disabled={packaging || demoMode || selectedPaths.length === 0}

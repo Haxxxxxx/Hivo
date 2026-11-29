@@ -24,8 +24,9 @@ import {
 import { useAppStore, type RenderJob } from "../store/useAppStore";
 import { isUnder } from "../lib/relink";
 import { formatBytes, formatDateTime, trashName } from "../lib/format";
-import { audioSrc, backupsOnRiskyVolumes, openExternal, openInFlStudio, revealInFileManager } from "../lib/tauri";
+import { audioSrc, backupsOnRiskyVolumes, openExternal, openInFlStudio, pathsOnRiskyVolumes, revealInFileManager, type KeptFolder } from "../lib/tauri";
 import { KEYS, albumsOf, backupsBytes, formatBpm, lastSaveMs, missingPlugins, renderFreshness } from "../lib/songs";
+import { boardOfSong, columnColor, columnOf, resolveBoards, resolvePipeline } from "../lib/pipeline";
 import type { ProjectInfo } from "../types";
 import { detectKey } from "../lib/people";
 import { SongCredits, SongPitches } from "./SongPeople";
@@ -39,7 +40,7 @@ import { memosForSong } from "../lib/phoneInbox";
 import { canRenderInApp, dawOf, isSketch } from "../lib/daws";
 import { MAX_BANDLAB_URL, cleanBandlabUrl } from "../lib/sketch";
 import { TemplateSelect, useFactoryTemplates } from "./NewProjectModal";
-import { ConfirmButton, ResizeHandle, StatusSelect, TagEditor, btn, btnPrimary, input, sectionLabel, useResizablePanel } from "./ui";
+import { ConfirmButton, ResizeHandle, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel, useResizablePanel } from "./ui";
 import { Fact, Section } from "../ui";
 import { dict, plural, tr } from "../i18n";
 import { errorText, errorReason } from "../lib/errors";
@@ -79,6 +80,7 @@ const T = dict(
     archivedNote: "Archived — hidden from the library, board and stats.",
     unarchive: "Unarchive",
     stage: "Stage",
+    pipeline: "Pipeline",
     key: "Key",
     notSet: "Not set",
     keyFromTrack: "Found in a mixer track name",
@@ -126,6 +128,14 @@ const T = dict(
     deletedPermanently: "deleted permanently",
     deleted: (n: number) => `Deleted ${n} backups`,
     deletePermanently: "Delete permanently",
+    deleteSong: "Delete this song",
+    deleteWhat: (name: string) => `Moves ${name} and its backups to ${name === "" ? "the Trash" : trashName()}. Mixdowns you have exported are left where they are.`,
+    deleteConfirm: (name: string) => `Delete ${name}?`,
+    deleteDone: "Song deleted",
+    deleteKept: (n: number, what: string) => `Its folder still holds ${n} file${n === 1 ? "" : "s"} — ${what}. Nothing of that was deleted.`,
+    deleteFolder: "Delete the folder and everything in it",
+    folderGone: "Folder deleted",
+    deleteRisky: "This song is on a removable or network drive, where there is no Recycle Bin, so it would be ",
     keepThem: "Keep them",
     keepsRecent: (n: number) => `Keeps the ${n} most recent.`,
     plugins: (n: number) => `Plugins · ${n}`,
@@ -196,6 +206,7 @@ const T = dict(
     archivedNote: "Archivé — caché de la bibliothèque, du tableau et des stats.",
     unarchive: "Désarchiver",
     stage: "Étape",
+    pipeline: "Pipeline",
     key: "Tonalité",
     notSet: "Pas définie",
     keyFromTrack: "Trouvée dans un nom de piste du mixer",
@@ -243,6 +254,14 @@ const T = dict(
     deletedPermanently: "supprimées définitivement",
     deleted: (n: number) => `${n} sauvegardes supprimées`,
     deletePermanently: "Supprimer définitivement",
+    deleteSong: "Supprimer ce son",
+    deleteWhat: (name: string) => `Envoie ${name} et ses sauvegardes vers ${name === "" ? "la corbeille" : trashName()}. Les mixdowns que tu as exportés restent où ils sont.`,
+    deleteConfirm: (name: string) => `Supprimer ${name} ?`,
+    deleteDone: "Son supprimé",
+    deleteKept: (n: number, what: string) => `Son dossier contient encore ${n} fichier${n === 1 ? "" : "s"} — ${what}. Rien de tout ça n'a été supprimé.`,
+    deleteFolder: "Supprimer le dossier et tout ce qu'il contient",
+    folderGone: "Dossier supprimé",
+    deleteRisky: "Ce son est sur un disque amovible ou réseau, sans corbeille : il serait donc ",
     keepThem: "Les garder",
     keepsRecent: (n: number) => `Garde les ${n} plus récentes.`,
     plugins: (n: number) => `Plugins · ${n}`,
@@ -372,6 +391,9 @@ export function ProjectDrawer() {
   const [showAllBackups, setShowAllBackups] = useState(false);
   /** Backups to clean up that sit on a drive with no Recycle Bin: waiting for an explicit OK. */
   const [permanent, setPermanent] = useState<{ project: string; paths: string[]; risky: number } | null>(null);
+  // Separate from the backup cleanup's own prompt: the two must never
+  // share a confirmation, or an OK meant for old backups deletes a song.
+  const [deleteRisky, setDeleteRisky] = useState<string | null>(null);
 
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
@@ -551,10 +573,12 @@ export function ProjectDrawer() {
 
         {(sketch || meta.bandlabUrl) && <SketchPanel project={project} />}
 
+        <PipelineSelect path={project.path} />
+
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div>
             <div className={`${sectionLabel} mb-2`}>{t.stage}</div>
-            <StatusSelect value={meta.status} onChange={(status) => updateSong(project.path, { status })} />
+            <ColumnSelect path={project.path} />
           </div>
           <div>
             <div className={`${sectionLabel} mb-2`}>{t.key}</div>
@@ -830,8 +854,147 @@ export function ProjectDrawer() {
             )}
           </Section>
         )}
+
+        <DeleteSong
+          project={project}
+          risky={deleteRisky === project.path}
+          setRisky={setDeleteRisky}
+          run={run}
+          demoMode={demoMode}
+        />
       </div>
     </aside>
+  );
+}
+
+/** Delete a song: the last thing in the panel, and the only control here
+ * that destroys work.
+ *
+ * It goes to the Recycle Bin rather than away, the way backup cleanup
+ * does, so a misclick costs a trip to the Trash and not a track. Its
+ * backups go with it — they outlive nothing once the project is gone —
+ * and exported mixdowns stay, because deleting a finished export is not
+ * what anyone means by deleting a project. The button says so before it
+ * is pressed, rather than afterwards.
+ *
+ * On a drive with no Recycle Bin the delete is refused outright by the
+ * Rust side and the user gets a second, explicit prompt naming the
+ * consequence. That prompt is its own state: sharing one with the backup
+ * cleanup would let an OK meant for old backups land on a song. */
+function DeleteSong({
+  project,
+  risky,
+  setRisky,
+  run,
+  demoMode,
+}: {
+  project: ProjectInfo;
+  risky: boolean;
+  setRisky: (path: string | null) => void;
+  run: (action: () => Promise<string | number>, ok: (r: string | number) => string) => Promise<void>;
+  demoMode: boolean;
+}) {
+  const deleteProjects = useAppStore((s) => s.deleteProjects);
+  const deleteSongFolders = useAppStore((s) => s.deleteSongFolders);
+  const openDetail = useAppStore((s) => s.openDetail);
+  const [kept, setKept] = useState<KeptFolder | null>(null);
+  const t = tr(T);
+  const name = project.name;
+
+  const go = (allowPermanent: boolean) =>
+    run(
+      async () => {
+        const r = await deleteProjects([project.path], allowPermanent);
+        // A song folder usually holds more than the project file: the
+        // takes recorded into it, the mixdown bounced out of it. Those are
+        // reported and left alone — deleting someone's vocal takes as a
+        // side effect of deleting a .flp is not a thing to do quietly.
+        if (r.kept[0]) {
+          setKept(r.kept[0]);
+          return "";
+        }
+        // Nothing left to show: the panel would sit on a missing song.
+        openDetail(null);
+        return "";
+      },
+      () => t.deleteDone,
+    );
+
+  return (
+    <div className="mt-6 border-t border-rule pt-4">
+      <ConfirmButton
+        disabled={demoMode}
+        label={
+          <>
+            <Trash2 size={13} /> {t.deleteSong}
+          </>
+        }
+        confirmLabel={t.deleteConfirm(name)}
+        onConfirm={async () => {
+          const onRisky = await pathsOnRiskyVolumes([project.path]);
+          if (onRisky.length > 0) {
+            setRisky(project.path);
+            return;
+          }
+          await go(false);
+        }}
+        className={`${btn} text-xs text-red-300 hover:bg-red-500/10`}
+      />
+      <p className="mt-1.5 text-[11px] text-engrave">{t.deleteWhat(name)}</p>
+      {kept && (
+        <div className="mt-2 rounded-md border border-amber-400/30 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-100/90">
+          {t.deleteKept(kept.files, kept.examples.join(", "))}
+          <div className="mt-2 flex gap-2">
+            <ConfirmButton
+              label={t.deleteFolder}
+              confirmLabel={t.deleteFolder}
+              onConfirm={async () => {
+                const folder = kept.path;
+                setKept(null);
+                await run(
+                  async () => {
+                    await deleteSongFolders([folder]);
+                    openDetail(null);
+                    return "";
+                  },
+                  () => t.folderGone,
+                );
+              }}
+              className="rounded border border-red-400/40 px-2 py-1 text-red-200 hover:bg-red-500/10"
+            />
+            <button
+              onClick={() => {
+                setKept(null);
+                openDetail(null);
+              }}
+              className="rounded border border-rule-strong px-2 py-1 text-body hover:bg-raised"
+            >
+              {t.keepThem}
+            </button>
+          </div>
+        </div>
+      )}
+      {risky && (
+        <div className="mt-2 rounded-md border border-red-400/30 bg-red-500/[0.06] px-3 py-2 text-xs text-red-200/90">
+          {t.deleteRisky}
+          <b className="font-semibold">{t.deletedPermanently}</b>.
+          <div className="mt-2 flex gap-2">
+            <button
+              onClick={() => {
+                setRisky(null);
+                void go(true);
+              }}
+              className="rounded border border-red-400/40 px-2 py-1 text-red-200 hover:bg-red-500/10"
+            >
+              {t.deletePermanently}
+            </button>
+            <button onClick={() => setRisky(null)} className="rounded border border-rule-strong px-2 py-1 text-body hover:bg-raised">
+              {t.keepThem}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1006,5 +1169,80 @@ function SketchPanel({ project }: { project: ProjectInfo }) {
         </div>
       )}
     </Section>
+  );
+}
+
+/** The song's column on ITS pipeline — not the five hardcoded stages.
+ *
+ * The drawer used to render STATUSES directly, so a column renamed to
+ * "Studio" or given a colour on the pipeline never showed up here: the two
+ * screens disagreed about the same song. It reads the board the song is
+ * actually on, which is not necessarily the one on screen.
+ *
+ * Picking a column sets the stage AND pins the column, the same pair a drag
+ * on the board writes, so both routes leave the song in the same place. */
+function ColumnSelect({ path }: { path: string }) {
+  const workspace = useAppStore((s) => s.workspace);
+  const updateSong = useAppStore((s) => s.updateSong);
+  const meta = workspace.songs[path];
+  const boards = resolveBoards(workspace).boards;
+  const board = boards.find((b) => b.id === boardOfSong(meta, boards)) ?? boards[0];
+  const cfg = resolvePipeline({ pipeline: board.config });
+  const current = columnOf(meta, cfg);
+
+  return (
+    <div className="flex items-center gap-2">
+      <StatusDot color={columnColor(current)} />
+      <select
+        value={current.id}
+        onChange={(e) => {
+          const next = cfg.columns.find((c) => c.id === e.target.value);
+          if (next) updateSong(path, { status: next.stage ?? undefined, column: next.id });
+        }}
+        className="flex-1 rounded border border-rule-strong bg-chassis px-2 py-1.5 text-sm text-cream focus:border-hot focus:outline-none"
+      >
+        {cfg.columns.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Which pipeline this song sits on, changed from the song itself.
+ *
+ * Moving one between pipelines meant going to the Library, ticking it and
+ * finding the bulk bar — not somewhere anyone looks, and not where you are
+ * when you decide a track belongs with the beats instead. Shown only when
+ * there is another pipeline to move it to.
+ *
+ * It sits above the stage picker on purpose: the pipeline decides WHICH
+ * columns that picker offers, so reading top to bottom matches what
+ * happens when you change it. */
+function PipelineSelect({ path }: { path: string }) {
+  const workspace = useAppStore((s) => s.workspace);
+  const move = useAppStore((s) => s.moveSongToPipelineBoard);
+  const t = tr(T);
+  const { boards } = resolveBoards(workspace);
+  if (boards.length < 2) return null;
+  const current = boardOfSong(workspace.songs[path], boards);
+  return (
+    <div className="mt-5">
+      <div className={`${sectionLabel} mb-2`}>{t.pipeline}</div>
+      <select
+        value={current}
+        aria-label={t.pipeline}
+        onChange={(e) => move(path, e.target.value)}
+        className="w-full rounded border border-rule-strong bg-chassis px-2 py-1.5 text-sm text-cream focus:border-hot focus:outline-none"
+      >
+        {boards.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
