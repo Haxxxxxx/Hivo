@@ -790,13 +790,13 @@ export function BoardSwitcher({ boards, moveToBoard }: { boards?: PipelineSource
         }
       }}
       onBlur={(e) => commit(e.currentTarget.value)}
-      className="w-28 rounded border border-hot bg-chassis px-1.5 py-1 text-xs text-cream focus:outline-none"
+      className="w-36 rounded-md border border-hot bg-chassis px-3 py-1.5 text-sm text-cream focus:outline-none"
     />
   );
 
   return (
-    <div className="flex items-center gap-1" role="group" aria-label={t.pipelines}>
-      <div className="flex items-center rounded-md border border-rule p-0.5 text-xs" role="tablist" aria-label={t.pipelines}>
+    <div className="flex items-center gap-1.5" role="group" aria-label={t.pipelines}>
+      <div className="flex items-center gap-1" role="tablist" aria-label={t.pipelines}>
         {boards.list.map((b) =>
           editing === b.id ? (
             <span key={b.id}>{nameInput(b.name, t.renamePipeline(b.name))}</span>
@@ -835,15 +835,21 @@ export function BoardSwitcher({ boards, moveToBoard }: { boards?: PipelineSource
                 if (moveToBoard && key && b.id !== boards.active) moveToBoard(key, b.id);
               }}
               title={moveToBoard && b.id !== boards.active ? t.dropOnPipeline(b.name) : t.renameHint}
-              className={`rounded px-2.5 py-1 ${
+              // Its own row and its own weight: this picks which pipeline
+              // the whole board shows, which is a bigger thing than the
+              // view buttons it used to be squeezed against — and at that
+              // size the second pipeline's name was getting clipped off
+              // the end of the header altogether.
+              className={`flex items-center gap-2 rounded-md border px-3.5 py-1.5 text-sm ${
                 dropOn === b.id
-                  ? "bg-hot/20 text-cream outline-2 outline-dashed outline-hot"
+                  ? "border-dashed border-hot bg-hot/20 text-cream"
                   : b.id === boards.active
-                    ? "bg-rule-strong text-cream"
-                    : "text-engrave hover:text-cream"
+                    ? "border-hot/60 bg-hot/10 font-medium text-cream"
+                    : "border-rule text-engrave hover:border-rule-strong hover:text-cream"
               }`}
             >
               {b.name}
+              <span className={`font-mono text-[11px] ${b.id === boards.active ? "text-cream/70" : "text-engrave"}`}>{b.count}</span>
             </button>
           ),
         )}
@@ -853,16 +859,16 @@ export function BoardSwitcher({ boards, moveToBoard }: { boards?: PipelineSource
         onClick={() => setEditing("+")}
         aria-label={t.newPipeline}
         title={t.newPipeline}
-        className="rounded p-1 text-engrave hover:text-cream"
+        className="rounded-md border border-dashed border-rule px-2 py-1.5 text-engrave hover:border-rule-strong hover:text-cream"
       >
-        <Plus size={13} />
+        <Plus size={14} />
       </button>
       {boards.list.length > 1 && (
         <ConfirmButton
-          label={<Trash2 size={13} aria-label={t.removePipeline(current.name)} />}
+          label={<Trash2 size={14} aria-label={t.removePipeline(current.name)} />}
           confirmLabel={t.removeConfirm}
           onConfirm={() => boards.remove(current.id)}
-          className="rounded border border-transparent p-1 text-[10px] text-engrave hover:bg-rule hover:text-red-300"
+          className="rounded-md border border-transparent px-2 py-1.5 text-xs text-engrave hover:bg-rule hover:text-red-300"
         />
       )}
     </div>

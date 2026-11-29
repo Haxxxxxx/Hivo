@@ -65,7 +65,7 @@ export interface PipelineSource {
    * the server and are shared by the whole crew. */
   boards?: {
     active: string;
-    list: { id: string; name: string }[];
+    list: { id: string; name: string; count: number }[];
     setActive: (id: string) => void;
     add: (name: string) => void;
     rename: (id: string, name: string) => void;
