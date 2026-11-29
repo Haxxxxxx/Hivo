@@ -5,7 +5,22 @@ import * as updater from "../lib/updater";
 import { generateSampleProjects, generateSampleWorkspace } from "../lib/sampleData";
 import { ALBUM_COLORS, EMPTY_WORKSPACE, migrateWorkspace, newId, newerWorkspaceVersion } from "../lib/songs";
 import { logStageChanges } from "../lib/stageLog";
-import { addColumn, moveCard, moveColumn, removeColumn, renameColumn } from "../lib/pipeline";
+import {
+  activeBoard,
+  addBoard,
+  addColumn,
+  moveCard,
+  moveCardFromBoard,
+  moveColumn,
+  moveSongToBoard,
+  recolorColumn,
+  recolorSong,
+  removeBoard,
+  removeColumn,
+  renameBoard,
+  renameColumn,
+  setActiveBoard,
+} from "../lib/pipeline";
 import type { DashboardLayout } from "../lib/dashboardLayout";
 import { applyRelinks, emptyScanMemory, isUnder, nextSettledOrphans, relinksAfterScan, rootRelinks, type Relink, type ScanMemory } from "../lib/relink";
 import { setNote } from "../lib/notes";
@@ -57,6 +72,10 @@ const DEFAULT_SETTINGS: Settings = {
 export type View =
   | "dashboard"
   | "library"
+  // Songs saved several times over the same material (DuplicatesView).
+  | "duplicates"
+  // Folders whose song is gone (LeftoversView).
+  | "leftovers"
   | "pipeline"
   | "albums"
   | "people"
@@ -331,9 +350,28 @@ interface AppState {
   renamePipelineColumn: (id: string, name: string) => void;
   addPipelineColumn: (name: string, stage: SongStatus | null) => void;
   removePipelineColumn: (id: string) => void;
+  /** Separate pipelines (beats, songs…). */
+  addPipelineBoard: (name: string) => void;
+  renamePipelineBoard: (id: string, name: string) => void;
+  removePipelineBoard: (id: string) => void;
+  setActivePipelineBoard: (id: string) => void;
+  moveSongToPipelineBoard: (path: string, id: string) => void;
+  /** null clears it, back to the stage's own colour. */
+  recolorPipelineColumn: (id: string, color: string | null) => void;
   movePipelineColumn: (id: string, toIndex: number) => void;
   /** `songs` = the songs on the board (for the column's current order). */
+  /** Sends songs to the Trash with their backups, forgets their
+   * workspace entries, and rescans. Returns how many went. */
+  deleteProjects: (paths: string[], allowPermanent?: boolean) => Promise<api.DeleteOutcome>;
+  /** Folders whose song is gone, still holding recordings or mixdowns. */
+  listOrphanFolders: () => Promise<api.KeptFolder[]>;
+  /** Clean up song folders a delete left standing, with their contents. */
+  deleteSongFolders: (folders: string[]) => Promise<number>;
+  /** A song's own card colour (null clears it). */
+  recolorSong: (path: string, color: string | null) => void;
   movePipelineCard: (songs: ProjectInfo[], path: string, columnId: string, beforePath: string | null) => void;
+  /** Same, for a song arriving from another pipeline (spring-loaded tabs). */
+  movePipelineCardFromBoard: (songs: ProjectInfo[], path: string, columnId: string, beforePath: string | null) => void;
 
   // Dashboard layout (the "Me" dashboard's blocks: order, hidden, looks, widths)
   setDashboardLayout: (layout: DashboardLayout) => void;
@@ -380,6 +418,8 @@ interface AppState {
     parentFolder: string;
     albumId: string | null;
     status: SongStatus;
+    /** Which pipeline to file it on. Defaults to the one on screen. */
+    pipeline?: string;
   }) => Promise<string>;
   /** File a sketch from the phone inbox into `<parentFolder>/<name>/BandLab/`
    * (a sketch song in Creation); returns its key. */
@@ -1293,9 +1333,38 @@ export const useAppStore = create<AppState>((set, get) => {
 
     renamePipelineColumn: (id, name) => mutateWorkspace((ws) => renameColumn(ws, id, name)),
     addPipelineColumn: (name, stage) => mutateWorkspace((ws) => addColumn(ws, name, stage)),
+    addPipelineBoard: (name) => mutateWorkspace((ws) => addBoard(ws, name)),
+    renamePipelineBoard: (id, name) => mutateWorkspace((ws) => renameBoard(ws, id, name)),
+    removePipelineBoard: (id) => mutateWorkspace((ws) => removeBoard(ws, id)),
+    setActivePipelineBoard: (id) => mutateWorkspace((ws) => setActiveBoard(ws, id)),
+    moveSongToPipelineBoard: (path, id) => mutateWorkspace((ws) => moveSongToBoard(ws, path, id)),
+    recolorPipelineColumn: (id, color) => mutateWorkspace((ws) => recolorColumn(ws, id, color)),
     removePipelineColumn: (id) => mutateWorkspace((ws) => removeColumn(ws, id)),
     movePipelineColumn: (id, toIndex) => mutateWorkspace((ws) => moveColumn(ws, id, toIndex)),
+    deleteProjects: async (paths, allowPermanent = false) => {
+      if (get().demoMode) throw new Error(tr(STORE_ERRORS).sample);
+      const outcome = await api.trashProjects(paths, allowPermanent);
+      // The files are gone: drop what the workspace still says about them,
+      // or a deleted song keeps its tags, stage and pipeline forever.
+      mutateWorkspace((ws) => {
+        const songs = { ...ws.songs };
+        for (const p of paths) delete songs[p];
+        return { ...ws, songs };
+      });
+      await scanOrReport();
+      return outcome;
+    },
+    listOrphanFolders: () => api.orphanFolders(),
+    deleteSongFolders: async (folders) => {
+      if (get().demoMode) throw new Error(tr(STORE_ERRORS).sample);
+      const n = await api.trashSongFolders(folders);
+      await scanOrReport();
+      return n;
+    },
+    recolorSong: (path, color) => mutateWorkspace((ws) => recolorSong(ws, path, color)),
     movePipelineCard: (songs, path, columnId, beforePath) => mutateWorkspace((ws) => moveCard(ws, songs, path, columnId, beforePath)),
+    movePipelineCardFromBoard: (songs, path, columnId, beforePath) =>
+      mutateWorkspace((ws) => moveCardFromBoard(ws, songs, path, columnId, beforePath)),
 
     setDashboardLayout: (layout) => mutateWorkspace((ws) => ({ ...ws, dashboard: layout })),
     resetDashboardLayout: () =>
@@ -1451,9 +1520,12 @@ export const useAppStore = create<AppState>((set, get) => {
         return { ...a, trackPaths: tracks };
       }),
 
-    createProject: async ({ name, templatePath, parentFolder, albumId, status }) => {
+    createProject: async ({ name, templatePath, parentFolder, albumId, status, pipeline }) => {
       const path = await api.createProject({ templatePath, parentFolder, name });
-      get().updateSong(path, { status });
+      // The pipeline chosen in the modal, or the one you are looking at.
+      // Without either the song fell back to the first one, so making a
+      // beat while Beats was open filed it under Songs.
+      get().updateSong(path, { status, pipeline: pipeline ?? activeBoard(get().workspace).id });
       if (albumId) get().addTracks(albumId, [path]);
       // The file exists now: a failed rescan is reported, never thrown (a
       // retry would only say "already exists").
@@ -1467,7 +1539,7 @@ export const useAppStore = create<AppState>((set, get) => {
       // makes the folder, or the song would come back without them.
       if (!get().workspaceWritable) throw new Error(tr(STORE_ERRORS).notLoaded);
       const filed = await api.phoneInboxFileSketch(itemId, parentFolder, name);
-      get().updateSong(filed.key, { status: "creation", ...(bandlabUrl ? { bandlabUrl } : {}) });
+      get().updateSong(filed.key, { status: "creation", pipeline: activeBoard(get().workspace).id, ...(bandlabUrl ? { bandlabUrl } : {}) });
       await get().rescan();
       return filed;
     },
@@ -1488,8 +1560,10 @@ export const useAppStore = create<AppState>((set, get) => {
       // archive flag.
       const meta = get().workspace.songs[path];
       if (meta) {
-        const { tags, status, key, notes, credits } = meta;
-        get().updateSong(created, { tags, status, key, notes, credits: credits?.map((c) => ({ ...c })) });
+        const { tags, status, key, notes, credits, pipeline } = meta;
+        // A new version belongs with the song it came from, not with
+        // whichever pipeline happens to be open.
+        get().updateSong(created, { tags, status, key, notes, pipeline, credits: credits?.map((c) => ({ ...c })) });
       }
       // The copy exists now: a failed rescan is reported, never thrown.
       await scanOrReport();
