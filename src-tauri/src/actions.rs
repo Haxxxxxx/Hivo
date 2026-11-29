@@ -386,11 +386,18 @@ pub fn may_delete_permanently(_path: &Path) -> bool {
     false
 }
 
-/// The backups among `paths` whose deletion may be permanent (removable or
-/// network drive), so the UI can say so before anything is deleted.
+/// The paths whose deletion may be permanent (removable or network drive),
+/// so the UI can say so before anything is deleted.
+#[tauri::command]
+pub fn paths_on_risky_volumes(paths: Vec<String>) -> Vec<String> {
+    paths.into_iter().filter(|p| may_delete_permanently(Path::new(p))).collect()
+}
+
+/// Kept for the backup cleanup's own call site; the rule is the volume's,
+/// not the file's, so there is one implementation.
 #[tauri::command]
 pub fn backups_on_risky_volumes(paths: Vec<String>) -> Vec<String> {
-    paths.into_iter().filter(|p| may_delete_permanently(Path::new(p))).collect()
+    paths_on_risky_volumes(paths)
 }
 
 /// Every path must be a listed backup; ones on a drive without a Recycle Bin
@@ -405,6 +412,340 @@ fn check_cleanup(paths: &[String], allow_permanent: bool, listed: impl Fn(&Path)
         }
     }
     Ok(())
+}
+
+/// Whether deleting a song may touch `path`: the same name and symlink
+/// rules the backup cleanup uses, against the set of projects the last
+/// scan listed instead of the set of backups.
+fn may_trash_project(path: &Path, listed: impl Fn(&Path) -> bool) -> bool {
+    let name_ok = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .is_some_and(|n| !n.chars().any(|c| c == '"' || c == '\\' || c.is_control()));
+    name_ok
+        && !path.components().any(|c| matches!(c, std::path::Component::ParentDir))
+        && listed(path)
+        && fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
+/// A song folder left standing after its song was deleted, and what is
+/// still in it, so the user can decide about it instead of finding it
+/// later in FL's project list.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeptFolder {
+    pub path: String,
+    pub files: u32,
+    /// A few names, to say what KIND of thing is still there.
+    pub examples: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteOutcome {
+    pub deleted: u32,
+    pub kept: Vec<KeptFolder>,
+}
+
+/// What is still in `dir`, ignoring the operating system's own litter.
+fn real_files(dir: &Path, out: &mut Vec<String>, count: &mut u32) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            real_files(&entry.path(), out, count);
+        } else if !is_litter(&entry.file_name().to_string_lossy()) {
+            *count += 1;
+            if out.len() < 4 {
+                out.push(entry.file_name().to_string_lossy().to_string());
+            }
+        }
+    }
+}
+
+/// Files that are not worth keeping a folder alive for.
+fn is_litter(name: &str) -> bool {
+    matches!(name.to_ascii_lowercase().as_str(), ".ds_store" | "thumbs.db" | "desktop.ini")
+}
+
+/// Whether `dir` holds nothing worth keeping: no files except the operating
+/// system's own litter, and no subfolder that holds anything either.
+///
+/// Used to decide whether a song's folder follows the song into the Trash.
+/// A folder with ANYTHING real left in it stays — another project, a stem,
+/// an exported mixdown, a note. Unreadable means "not empty": the one
+/// mistake that cannot be undone is deleting a folder whose contents could
+/// not be listed.
+fn folder_holds_nothing(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else { return false };
+    for entry in entries {
+        let Ok(entry) = entry else { return false };
+        let Ok(kind) = entry.file_type() else { return false };
+        // A symlink is never followed and never counts as empty.
+        if kind.is_symlink() {
+            return false;
+        }
+        if kind.is_dir() {
+            if !folder_holds_nothing(&entry.path()) {
+                return false;
+            }
+        } else if !is_litter(&entry.file_name().to_string_lossy()) {
+            return false;
+        }
+    }
+    true
+}
+
+/// Send songs to the Recycle Bin / Trash (recoverable), with the backups
+/// that belong to them — a backup outlives nothing once its project is
+/// gone. Renders are left alone on purpose: an exported mixdown is a
+/// finished thing that stands on its own, and deleting one is not what
+/// "delete the project" means to anybody.
+///
+/// Every path must be a project the last scan listed, inside a folder
+/// still linked now, with the same name and symlink rules the backup
+/// cleanup applies. Deleting on a drive with no Recycle Bin needs
+/// `allow_permanent`, which the UI only sends once the user has been told.
+#[tauri::command]
+pub async fn trash_projects(app: tauri::AppHandle, paths: Vec<String>, allow_permanent: Option<bool>) -> Result<DeleteOutcome, String> {
+    let scope = crate::scope::Scope::load(&app)?;
+    let linked = |p: &Path| scope.known_file(&p.to_string_lossy()).is_ok();
+    if let Some(p) = paths.iter().find(|p| !may_trash_project(Path::new(p), |x| crate::scanner::is_listed_project(x) && linked(x))) {
+        return Err(app_err("project.notListed", format!("refusing to delete a file that is not a listed project: {p}"))
+            .with("path", p.as_str())
+            .into());
+    }
+    // Its backups go too, but only ones the scan tied to a project being
+    // deleted — never a path the caller supplied.
+    let mut all: Vec<String> = paths.clone();
+    for p in &paths {
+        for b in crate::scanner::backups_of(Path::new(p)) {
+            let b = b.to_string_lossy().to_string();
+            if may_trash(Path::new(&b), |x| crate::scanner::is_listed_backup(x) && linked(x)) {
+                all.push(b);
+            }
+        }
+    }
+    if !allow_permanent.unwrap_or(false) {
+        if let Some(p) = all.iter().find(|p| may_delete_permanently(Path::new(p))) {
+            return Err(app_err("project.permanent", format!("{p} is on a removable or network drive, where it would be deleted permanently"))
+                .with("path", p.as_str())
+                .into());
+        }
+    }
+    // A song lives in a folder of its own, so deleting only the .flp left
+    // "Ocean copy 2" sitting in FL's Projects list with nothing in it. The
+    // folder follows ONLY when removing the song would leave it holding
+    // nothing real — never a linked root itself, which is the user's own
+    // Projects folder and not a song.
+    let roots: Vec<PathBuf> = scope.folders().to_vec();
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for p in &paths {
+        let Some(dir) = Path::new(p).parent() else { continue };
+        if roots.iter().any(|r| r == dir) || folders.iter().any(|f| f == dir) {
+            continue;
+        }
+        folders.push(dir.to_path_buf());
+    }
+
+    let count = paths.len() as u32;
+    let kept = tauri::async_runtime::spawn_blocking(move || {
+        #[allow(unused_mut)]
+        let mut ctx = trash::TrashContext::default();
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            ctx.set_delete_method(DeleteMethod::NsFileManager);
+        }
+        ctx.delete_all(&all)?;
+        // Checked AFTER the files are gone, so the question is what the
+        // folder holds now and not what it held a moment ago.
+        let (empty, busy): (Vec<&PathBuf>, Vec<&PathBuf>) =
+            folders.iter().partition(|d| folder_holds_nothing(d) && !holds_a_song(d));
+        if !empty.is_empty() {
+            ctx.delete_all(&empty)?;
+        }
+        // The rest are REPORTED, never quietly taken. A song folder often
+        // still holds the takes recorded into it and the mixdown bounced
+        // out of it; deleting someone's vocal takes as a side effect of
+        // deleting a project file is not a thing to do without asking.
+        let kept = busy
+            .into_iter()
+            .map(|d| {
+                let (mut examples, mut files) = (Vec::new(), 0);
+                real_files(d, &mut examples, &mut files);
+                KeptFolder { path: d.to_string_lossy().to_string(), files, examples }
+            })
+            .collect::<Vec<_>>();
+        Ok::<Vec<KeptFolder>, trash::Error>(kept)
+    })
+    .await
+    .map_err(|e| app_err("project.trash", format!("delete failed: {e}")))?
+    .map_err(|e| app_err("project.trash", format!("could not move the song to the Recycle Bin: {e}")))?;
+    Ok(DeleteOutcome { deleted: count, kept })
+}
+
+/// FL's own folders inside a Projects root. They are not songs and are
+/// never leftovers, whatever they happen to contain.
+const FL_OWN_FOLDERS: &[&str] = &["backup", "templates", "presets", "rendered", "audio", "samples"];
+
+/// Whether `dir` is a folder a deleted song left behind, and so may be
+/// offered and deleted. ONE rule, so the screen that lists them and the
+/// command that deletes them cannot disagree — they did, and the delete
+/// was the lenient one.
+///
+/// A leftover is a DIRECT child of a linked root (resolved, not compared
+/// as text), never a root itself, never one of FL's own folders, and
+/// holds no song anywhere beneath it.
+fn is_leftover_folder(scope: &crate::scope::Scope, dir: &Path) -> bool {
+    // Resolved, so a symlink or junction inside a root cannot point the
+    // delete at `~/Documents`. `folder_in_roots` canonicalises; comparing
+    // the path as text does not.
+    let Some(real) = crate::scope::resolve(dir) else { return false };
+    let roots: Vec<PathBuf> = scope.folders().iter().filter_map(|r| crate::scope::resolve(r)).collect();
+    // Its parent must BE a root. "Somewhere under a root" also matched a
+    // live song's own Audio/ and Samples/ folders.
+    let direct_child = real.parent().is_some_and(|parent| roots.iter().any(|r| r == parent));
+    // A root nested inside another root is still a root, not a leftover.
+    let is_a_root = roots.iter().any(|r| *r == real);
+    let name = real.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    direct_child
+        && !is_a_root
+        && !FL_OWN_FOLDERS.contains(&name.as_str())
+        && !name.is_empty()
+        && fs::symlink_metadata(&real).is_ok_and(|m| m.is_dir())
+        && !holds_a_song(&real)
+}
+
+/// Folders left behind by a song that is gone.
+///
+/// The prompt after a delete only speaks once, and only to whoever is
+/// looking. A folder orphaned before that existed — or by a delete where
+/// the prompt was dismissed — had no way back: Hivo stopped seeing it as
+/// a song the moment its project file went, so nothing in the app could
+/// offer to clean it up. This finds them again.
+///
+/// A leftover is a folder directly inside a linked root that holds no
+/// project file anywhere beneath it, holds at least one real file, and is
+/// not one of FL's own folders.
+#[tauri::command]
+pub fn orphan_folders(app: tauri::AppHandle) -> Result<Vec<KeptFolder>, String> {
+    let scope = crate::scope::Scope::load(&app)?;
+    let mut out = Vec::new();
+    for root in scope.folders() {
+        let Ok(entries) = fs::read_dir(root) else { continue };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else { continue };
+            if !kind.is_dir() || kind.is_symlink() {
+                continue;
+            }
+            let dir = entry.path();
+            if !is_leftover_folder(&scope, &dir) {
+                continue;
+            }
+            let (mut examples, mut files) = (Vec::new(), 0);
+            real_files(&dir, &mut examples, &mut files);
+            if files > 0 {
+                out.push(KeptFolder { path: dir.to_string_lossy().to_string(), files, examples });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(out)
+}
+
+/// Whether a song lives anywhere beneath `dir`.
+///
+/// Two things this has to get right, because saying "no" deletes a folder:
+///
+/// A project file is not the only kind of song. A BandLab sketch is a
+/// folder holding `BandLab/` with audio in it and NO project file, and the
+/// scanner lists it as a song of its own (`sketch_of`). Judging by
+/// extension alone called those folders empty and offered a real song for
+/// deletion — the one route that could destroy a sketch, since the delete
+/// path itself cannot touch one.
+///
+/// And it FAILS CLOSED. A directory that cannot be listed — permissions,
+/// macOS TCC, an offline cloud placeholder — counts as holding a song.
+/// `folder_holds_nothing` already works that way; this did the opposite,
+/// so a song in an unreadable subfolder made its own folder disposable.
+fn holds_a_song(dir: &Path) -> bool {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&d) else { return true };
+        let is_bandlab = d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("BandLab"));
+        for e in entries {
+            let Ok(e) = e else { return true };
+            let Ok(k) = e.file_type() else { return true };
+            if k.is_symlink() {
+                continue;
+            }
+            if k.is_dir() {
+                stack.push(e.path());
+            } else if Daw::of_project(&e.path()).is_some() {
+                return true;
+            } else if is_bandlab && crate::sketch::is_sketch_audio(&e.path()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Send a song folder left behind by a delete to the Recycle Bin, with
+/// whatever is still in it.
+///
+/// Only a folder that no longer holds a project file: the song must
+/// already be gone, so this can clean up after a delete and can never be
+/// pointed at a folder whose project is still there. It must sit inside a
+/// linked root and not BE one — a linked root is the user's Projects
+/// folder, not a song. Recoverable, like everything else here.
+#[tauri::command]
+pub async fn trash_song_folders(app: tauri::AppHandle, folders: Vec<String>) -> Result<u32, String> {
+    let scope = crate::scope::Scope::load(&app)?;
+    for f in &folders {
+        let dir = Path::new(f);
+        let name_ok = dir
+            .file_name()
+            .map(|n| n.to_string_lossy())
+            .is_some_and(|n| !n.chars().any(|c| c == '"' || c == '\\' || c.is_control()));
+        if !name_ok || !is_leftover_folder(&scope, dir) {
+            return Err(app_err("project.folderNotEmpty", format!("refusing to delete {f}"))
+                .with("path", f.as_str())
+                .into());
+        }
+    }
+    // Same rule as every other delete here: a drive with no Recycle Bin
+    // would destroy the folder outright, and a song folder holds takes.
+    if let Some(f) = folders.iter().find(|f| may_delete_permanently(Path::new(f))) {
+        return Err(app_err("project.permanent", format!("{f} is on a removable or network drive, where it would be deleted permanently"))
+            .with("path", f.as_str())
+            .into());
+    }
+    let count = folders.len() as u32;
+    tauri::async_runtime::spawn_blocking(move || {
+        #[allow(unused_mut)]
+        let mut ctx = trash::TrashContext::default();
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            ctx.set_delete_method(DeleteMethod::NsFileManager);
+        }
+        // Checked again here, immediately before each delete: validating
+        // the whole batch up front leaves a window in which FL or a sync
+        // client writes a project into one of them.
+        for f in &folders {
+            if holds_a_song(Path::new(f)) {
+                continue;
+            }
+            ctx.delete(f)?;
+        }
+        Ok::<(), trash::Error>(())
+    })
+    .await
+    .map_err(|e| app_err("project.trash", format!("delete failed: {e}")))?
+    .map_err(|e| app_err("project.trash", format!("could not move the folder to the Recycle Bin: {e}")))?;
+    Ok(count)
 }
 
 /// Send backups to the Recycle Bin / Trash (recoverable). Refuses anything
@@ -536,6 +877,294 @@ mod tests {
         let v2 = duplicate(created.clone(), "Envy v2".into()).unwrap();
         assert_eq!(fs::read(&v2).unwrap(), b"my work");
         assert!(duplicate(created, "Envy v2".into()).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Proves a delete is RECOVERABLE: the file really lands in the
+    /// Recycle Bin, not in nothing. Ignored by default because it writes
+    /// to the machine's real Trash; run it with `--ignored` when the
+    /// delete path changes.
+    #[test]
+    #[ignore = "touches the real Trash"]
+    fn a_trashed_file_can_be_found_in_the_trash() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("flsm-trashcheck-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let name = format!("hivo-trash-check-{}.txt", std::process::id());
+        let file = dir.join(&name);
+        fs::write(&file, b"recoverable").unwrap();
+
+        #[allow(unused_mut)]
+        let mut ctx = trash::TrashContext::default();
+        #[cfg(target_os = "macos")]
+        {
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            ctx.set_delete_method(DeleteMethod::NsFileManager);
+        }
+        ctx.delete_all(&[&file]).expect("delete_all");
+
+        assert!(!file.exists(), "the file left its folder");
+        let home = std::env::var("HOME").unwrap();
+        let landed = Path::new(&home).join(".Trash").join(&name);
+        assert!(landed.exists(), "it is in the Trash and can be put back");
+        let _ = fs::remove_file(&landed);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A leftover is a folder whose SONG is gone. FL's own folders are
+    /// not songs and must never be offered for deletion, whatever they
+    /// happen to hold — Projects/Backup is full of .flp files and
+    /// Projects/Templates is the user's templates.
+    /// The guard the whole Leftovers feature rests on. Each case here is
+    /// a way the first version would have deleted something it must not.
+    #[test]
+    fn only_a_direct_child_of_a_root_with_no_song_in_it_is_a_leftover() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!("flsm-guard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("Projects");
+        fs::create_dir_all(&root).unwrap();
+        let scope = crate::scope::Scope::from_settings(&crate::models::Settings {
+            watched_folders: vec![root.to_string_lossy().to_string()],
+            ..Default::default()
+        });
+
+        // A live song, and the folders inside it.
+        let song = root.join("Ocean");
+        fs::create_dir_all(song.join("Audio")).unwrap();
+        fs::write(song.join("Ocean.flp"), b"x").unwrap();
+        fs::write(song.join("Audio").join("vocal take 1.wav"), b"a").unwrap();
+
+        // THE dangerous one: a live song's own Audio/ sits under a root and
+        // holds no project, so "somewhere under a root" accepted it and the
+        // takes went to the Trash with it.
+        assert!(!is_leftover_folder(&scope, &song.join("Audio")), "a live song's Audio/ is not a leftover");
+        assert!(!is_leftover_folder(&scope, &song), "a folder with a project in it is not a leftover");
+
+        // The root itself, and anything outside it.
+        assert!(!is_leftover_folder(&scope, &root));
+        assert!(!is_leftover_folder(&scope, &base));
+
+        // FL's own folders, whatever they hold.
+        for name in ["Backup", "Templates", "Presets"] {
+            let d = root.join(name);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("note.txt"), b"x").unwrap();
+            assert!(!is_leftover_folder(&scope, &d), "{name}");
+        }
+
+        // What a deleted song actually leaves: a direct child, no song in it.
+        let left = root.join("Ocean copy");
+        fs::create_dir_all(left.join("Audio")).unwrap();
+        fs::write(left.join("Ocean.mp3"), b"mix").unwrap();
+        assert!(is_leftover_folder(&scope, &left), "this is the one to offer");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A symlink inside a root pointed the delete anywhere on the disk,
+    /// because the root test compared paths as text.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_cannot_walk_the_delete_out_of_the_root() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!("flsm-escape-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("Projects");
+        let outside = base.join("Documents").join("Taxes");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("2026.pdf"), b"x").unwrap();
+        std::os::unix::fs::symlink(base.join("Documents"), root.join("shortcut")).unwrap();
+
+        let scope = crate::scope::Scope::from_settings(&crate::models::Settings {
+            watched_folders: vec![root.to_string_lossy().to_string()],
+            ..Default::default()
+        });
+        assert!(
+            !is_leftover_folder(&scope, &root.join("shortcut").join("Taxes")),
+            "it resolves outside the root, so it is not ours to delete"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A song is not only a project file, and an unreadable folder is not
+    /// an empty one. Both were wrong, and both end in a deleted song.
+    #[test]
+    fn a_bandlab_sketch_counts_as_a_song() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("flsm-sketch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+
+        // The scanner lists this as a song (sketch_of): BandLab audio and
+        // no project file. Judging by extension called it empty.
+        let sketch = root.join("Night Run");
+        fs::create_dir_all(sketch.join("BandLab")).unwrap();
+        fs::write(sketch.join("BandLab").join("Night Run.m4a"), b"audio").unwrap();
+        assert!(holds_a_song(&sketch), "a sketch is a song, not a leftover");
+
+        // The same audio outside a BandLab folder is just a file.
+        let leftover = root.join("Ocean copy");
+        fs::create_dir_all(leftover.join("Audio")).unwrap();
+        fs::write(leftover.join("Audio").join("take 1.wav"), b"a").unwrap();
+        fs::write(leftover.join("Ocean.mp3"), b"mix").unwrap();
+        assert!(!holds_a_song(&leftover));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_unreadable_folder_counts_as_holding_a_song() {
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("flsm-unreadable-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let song = root.join("Locked");
+        fs::create_dir_all(song.join("inner")).unwrap();
+        fs::write(song.join("inner").join("Deep.flp"), b"x").unwrap();
+        // Hide the project behind a directory that cannot be listed.
+        fs::set_permissions(song.join("inner"), fs::Permissions::from_mode(0o000)).unwrap();
+
+        let held = holds_a_song(&song);
+        // Put it back before asserting, so a failure still cleans up.
+        let _ = fs::set_permissions(song.join("inner"), fs::Permissions::from_mode(0o755));
+        assert!(held, "what cannot be read is not known to be empty");
+
+        // A folder that does not exist cannot be listed either.
+        assert!(holds_a_song(&root.join("gone")));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_folder_still_holding_a_project_is_not_a_leftover() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("flsm-orphans-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+
+        // A song: its project file is right there.
+        let song = root.join("Ocean");
+        fs::create_dir_all(&song).unwrap();
+        fs::write(song.join("Ocean.flp"), b"x").unwrap();
+        assert!(holds_a_song(&song));
+
+        // The same folder after its song was deleted, still holding the
+        // takes recorded into it. This is the one to offer.
+        let left = root.join("Ocean copy");
+        fs::create_dir_all(left.join("Audio")).unwrap();
+        fs::write(left.join("Ocean.mp3"), b"mix").unwrap();
+        fs::write(left.join("Audio").join("take 1.wav"), b"a").unwrap();
+        assert!(!holds_a_song(&left));
+
+        // A project nested deeper still counts: not a leftover.
+        let nested = root.join("Nested");
+        fs::create_dir_all(nested.join("inner")).unwrap();
+        fs::write(nested.join("inner").join("Deep.flp"), b"x").unwrap();
+        assert!(holds_a_song(&nested));
+
+        // FL's own folders are excluded by name, before anything is read.
+        for name in ["Backup", "backup", "Templates", "Presets"] {
+            assert!(FL_OWN_FOLDERS.contains(&name.to_lowercase().as_str()), "{name}");
+        }
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// What a delete leaves behind is reported, not taken. The counting
+    /// is what the user is shown before deciding, so it has to be right
+    /// about what counts as a real file.
+    #[test]
+    fn leftovers_are_counted_without_the_os_litter() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("flsm-leftovers-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("Audio")).unwrap();
+        fs::write(dir.join("Ocean.mp3"), b"mix").unwrap();
+        fs::write(dir.join(".DS_Store"), b"x").unwrap();
+        fs::write(dir.join("Audio").join("take 1.wav"), b"a").unwrap();
+        fs::write(dir.join("Audio").join("take 2.wav"), b"a").unwrap();
+
+        let (mut examples, mut count) = (Vec::new(), 0);
+        real_files(&dir, &mut examples, &mut count);
+        assert_eq!(count, 3, "the mixdown and both takes, never the .DS_Store");
+        assert!(examples.iter().any(|e| e == "Ocean.mp3"));
+        assert!(!examples.iter().any(|e| e == ".DS_Store"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The song's folder follows it into the Trash, but only when taking
+    /// the song leaves nothing real behind. Getting this wrong deletes a
+    /// folder someone still wanted, so each case is pinned.
+    #[test]
+    fn a_folder_follows_its_song_only_when_nothing_real_is_left() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("flsm-emptydir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+
+        // Nothing at all, and nothing but the OS's own litter.
+        let bare = root.join("bare");
+        fs::create_dir_all(&bare).unwrap();
+        assert!(folder_holds_nothing(&bare));
+        fs::write(bare.join(".DS_Store"), b"x").unwrap();
+        assert!(folder_holds_nothing(&bare), "litter does not keep a folder alive");
+
+        // An empty Backup folder is still nothing: backups went with the song.
+        let nested = root.join("nested");
+        fs::create_dir_all(nested.join("Backup")).unwrap();
+        assert!(folder_holds_nothing(&nested));
+
+        // Anything real keeps it: an exported mixdown, which is deliberately
+        // never deleted, is exactly the case that must keep its folder.
+        let keep = root.join("keep");
+        fs::create_dir_all(keep.join("Renders")).unwrap();
+        fs::write(keep.join("Renders").join("Ocean.wav"), b"audio").unwrap();
+        assert!(!folder_holds_nothing(&keep));
+
+        // A folder that cannot be read counts as not empty: the one mistake
+        // here that cannot be undone is deleting what could not be listed.
+        assert!(!folder_holds_nothing(&root.join("does-not-exist")));
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Deleting a song is the one thing here that destroys work, so the
+    /// guard is pinned rather than trusted: only a file the last scan
+    /// listed as a project, named safely, and a real file on disk.
+    #[test]
+    fn deleting_a_song_refuses_anything_the_scan_did_not_list() {
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("flsm-delguard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let song = dir.join("Envy.flp");
+        fs::write(&song, b"x").unwrap();
+        let listed = |p: &std::path::Path| p == song;
+
+        assert!(may_trash_project(&song, listed), "a listed project is deletable");
+
+        // Not listed by the scan: the webview cannot name its own target.
+        let stranger = dir.join("Secret.flp");
+        fs::write(&stranger, b"x").unwrap();
+        assert!(!may_trash_project(&stranger, listed));
+
+        // Listed but gone, and a directory that shares the name.
+        assert!(!may_trash_project(&dir.join("Missing.flp"), |_| true));
+        let folder = dir.join("Folder.flp");
+        fs::create_dir_all(&folder).unwrap();
+        assert!(!may_trash_project(&folder, |_| true));
+
+        // Names that break out of a quoted string. The files are real, so
+        // it is the NAME rule refusing them and not a missing file.
+        for bad in [r#"a"b.flp"#, r"a\b.flp"] {
+            let odd = dir.join(bad);
+            if fs::write(&odd, b"x").is_ok() {
+                assert!(!may_trash_project(&odd, |_| true), "{bad}");
+            }
+        }
+        assert!(!may_trash_project(&dir.join("..").join("Envy.flp"), |_| true));
+
         let _ = fs::remove_dir_all(&dir);
     }
 
