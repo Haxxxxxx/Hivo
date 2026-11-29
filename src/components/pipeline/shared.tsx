@@ -1,9 +1,11 @@
-import { createContext, useContext, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, Pencil, Plus, Trash2, X } from "lucide-react";
-import { usePipelineView, type PipelineScope, type PipelineViewKind } from "../../store/usePipelineView";
-import { cardMoves, stageColor, stageLabel, STAGE_ORDER, NAME_MAX } from "../../lib/pipeline";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useSource, type PipelineItem, type PipelineSource } from "./source";
+import { ArrowLeft, ArrowRight, ArrowRightLeft, ChevronDown, ChevronRight, HelpCircle, Palette, Pencil, Plus, Trash2, X } from "lucide-react";
+import { usePipelineView, type PipelineViewKind } from "../../store/usePipelineView";
+import { cardMoves, columnColor, columnTint, COLUMN_COLORS, dropTakesSong, stageColor, stageLabel, STAGE_ORDER, NAME_MAX } from "../../lib/pipeline";
 import type { PipelineColumn, SongStatus } from "../../types";
 import { ConfirmButton, StatusDot } from "../ui";
+import { mixdownStates } from "../../ui/music";
 import { dict, plural, tr } from "../../i18n";
 
 /** Every word of the pipeline pages (board, list, table, yours and the crew's). */
@@ -23,6 +25,7 @@ export const T_PIPELINE = dict(
     onlyYours: "Only your songs",
     showAll: "Show everyone's",
     emptyMine: "No songs yet. Link a folder in Settings or create a song.",
+    emptyBoard: "Nothing on this pipeline yet — your songs are on another one. Pick them in the Library and move them here.",
     emptyCrew: "Nothing shared yet. Share a song from its panel.",
     dismiss: "Dismiss",
     viewLabel: "View",
@@ -54,6 +57,14 @@ export const T_PIPELINE = dict(
     moveRight: "Move right",
     moveLater: (name: string) => `Move ${name} later`,
     rename: "Rename",
+    pipelines: "Pipelines",
+    newPipeline: "New pipeline",
+    newPipelineName: "Name of the new pipeline",
+    renamePipeline: (name: string) => `Rename ${name}`,
+    removePipeline: (name: string) => `Delete ${name} (its songs move to the first pipeline)`,
+    color: "Colour",
+    colorOf: (name: string) => `Colour of ${name}`,
+    stageColour: "Stage colour",
     renameColumn: (name: string) => `Rename ${name}`,
     removeHint: (stage: string) => `Remove (songs move to the other ${stage} column)`,
     keepOne: "Every stage keeps one column. Rename it, or collapse it.",
@@ -69,6 +80,8 @@ export const T_PIPELINE = dict(
     // Bits
     conflict: "A crewmate moved this song on the crew board too: open it to choose",
     conflictLabel: "Stage conflict",
+    crewMoved: (stage: string) => `The crew moved this to ${stage}. It stays where you filed it until you move it.`,
+    crewMovedLabel: (stage: string) => `Crew stage: ${stage}`,
     // Crew cards
     you: "You",
     crewmate: "Crewmate",
@@ -85,6 +98,20 @@ export const T_PIPELINE = dict(
     // Keyboard moves
     moveMenu: (title: string) => `Move ${title}`,
     moveTo: "Move to…",
+    toPipeline: "To pipeline",
+    colorOfCard: (name: string) => `Colour of ${name}`,
+    noColour: "No colour",
+    legend: "Key",
+    keyTitle: "What the marks on a card mean",
+    keyConflict: "Moved by the crew",
+    keyConflictWhy: "Someone moved this song on the crew board",
+    keyCardColour: "Your colour",
+    keyCardColourWhy: "A colour you gave the card. It means whatever you want it to",
+    keyRelease: "Release",
+    keyReleaseWhy: "One square per release the song is on",
+    keyStage: "Stage",
+    keyStageWhy: "The column's own colour, at the top of each column",
+    dropOnPipeline: (name: string) => `Hold a song here to open ${name}, or drop it to send it straight there`,
     moveUp: "Move up",
     moveDown: "Move down",
     toColumn: "To the column",
@@ -103,6 +130,7 @@ export const T_PIPELINE = dict(
     onlyYours: "Seulement tes sons",
     showAll: "Montrer ceux de tout le monde",
     emptyMine: "Pas encore de son. Relie un dossier dans Réglages ou crée un son.",
+    emptyBoard: "Rien sur ce pipeline pour l'instant — tes sons sont sur un autre. Sélectionne-les dans la Bibliothèque et déplace-les ici.",
     emptyCrew: "Rien de partagé pour l'instant. Partage un son depuis son panneau.",
     dismiss: "Fermer",
     viewLabel: "Vue",
@@ -132,6 +160,14 @@ export const T_PIPELINE = dict(
     moveRight: "Déplacer à droite",
     moveLater: (name: string) => `Reculer ${name}`,
     rename: "Renommer",
+    pipelines: "Pipelines",
+    newPipeline: "Nouveau pipeline",
+    newPipelineName: "Nom du nouveau pipeline",
+    renamePipeline: (name: string) => `Renommer ${name}`,
+    removePipeline: (name: string) => `Supprimer ${name} (ses sons passent au premier pipeline)`,
+    color: "Couleur",
+    colorOf: (name: string) => `Couleur de ${name}`,
+    stageColour: "Couleur de l'étape",
     renameColumn: (name: string) => `Renommer ${name}`,
     removeHint: (stage: string) => `Supprimer (les sons passent dans l'autre colonne ${stage})`,
     keepOne: "Chaque étape garde au moins une colonne. Renomme-la ou replie-la.",
@@ -145,6 +181,8 @@ export const T_PIPELINE = dict(
     cancel: "Annuler",
     conflict: "Quelqu'un du crew a aussi déplacé ce son sur le tableau du crew : ouvre-le pour choisir",
     conflictLabel: "Conflit d'étape",
+    crewMoved: (stage: string) => `Le crew l'a déplacé vers ${stage}. Il reste où tu l'as rangé tant que tu ne le déplaces pas.`,
+    crewMovedLabel: (stage: string) => `Étape du crew\u202f: ${stage}`,
     you: "Toi",
     crewmate: "Membre du crew",
     savedAgo: (when: string) => `enregistré ${when}`,
@@ -159,6 +197,20 @@ export const T_PIPELINE = dict(
     credits: "Crédits",
     moveMenu: (title: string) => `Déplacer ${title}`,
     moveTo: "Déplacer vers…",
+    toPipeline: "Vers le pipeline",
+    colorOfCard: (name: string) => `Couleur de ${name}`,
+    noColour: "Sans couleur",
+    legend: "Légende",
+    keyTitle: "Ce que veulent dire les marques sur une carte",
+    keyConflict: "Déplacé par le crew",
+    keyConflictWhy: "Quelqu'un a déplacé ce son sur le tableau du crew",
+    keyCardColour: "Ta couleur",
+    keyCardColourWhy: "Une couleur que tu as donnée à la carte. Elle veut dire ce que tu veux",
+    keyRelease: "Sortie",
+    keyReleaseWhy: "Un carré par sortie sur laquelle le son figure",
+    keyStage: "Étape",
+    keyStageWhy: "La couleur de la colonne, en haut de chacune",
+    dropOnPipeline: (name: string) => `Garde un son ici pour ouvrir ${name}, ou dépose-le pour l'y envoyer directement`,
     moveUp: "Monter",
     moveDown: "Descendre",
     toColumn: "Vers la colonne",
@@ -169,65 +221,12 @@ export const T_PIPELINE = dict(
 // (src/components/pipeline/mine.tsx) or the crew's (crew.tsx). A pipeline is
 // a `PipelineSource`: its columns with their items, and what you may do.
 // One place, so the views (and the two pipelines) can't drift apart.
-
-/** One song on a pipeline, whatever it is underneath. */
-export interface PipelineItem {
-  /** Your song's .flp path, or the crew song's id. */
-  key: string;
-  title: string;
-  /** Last save, ms (0 = unknown). */
-  savedMs: number;
-  bpm: number | null;
-  musicalKey: string;
-  tags: string[];
-  /** A crewmate moved it while your move was waiting. */
-  conflict?: boolean;
-  /** The board card's body (under the title). */
-  card: ReactNode;
-  /** The list row's last cell (mixdown badge, who). */
-  extra?: ReactNode;
-  open?: () => void;
-  selected?: boolean;
-}
-
-export interface PipelineGroup {
-  column: PipelineColumn;
-  items: PipelineItem[];
-}
-
-export interface PipelineSource {
-  scope: PipelineScope;
-  groups: PipelineGroup[];
-  query: string;
-  /** Songs on the pipeline, and how many the query lets through. */
-  total: number;
-  shown: number;
-  /** Columns can be renamed, added, removed, reordered here. */
-  editable: boolean;
-  canRemove: (columnId: string) => boolean;
-  rename: (columnId: string, name: string) => void;
-  add: (name: string, stage: SongStatus | null) => void;
-  remove: (columnId: string) => void;
-  moveColumn: (columnId: string, toIndex: number) => void;
-  /** Put a song in a column, before another (or at the end). */
-  moveCard: (key: string, columnId: string, beforeKey: string | null) => void;
-  /** "New song" on the Creation column (your pipeline only). */
-  newSong?: () => void;
-  /** A filter set from elsewhere (the crew board scoped to one member):
-   * what it shows, and how to lift it. */
-  scoped?: { label: string; clear: () => void } | null;
-  /** Shown above the views (a refused move, a failed save). */
-  error?: string | null;
-  clearError?: () => void;
-}
-
-const SourceContext = createContext<PipelineSource | null>(null);
-export const PipelineSourceProvider = SourceContext.Provider;
-export function useSource(): PipelineSource {
-  const s = useContext(SourceContext);
-  if (!s) throw new Error("pipeline views need a PipelineSourceProvider");
-  return s;
-}
+//
+// The source itself — its types, the context and useSource — lives in
+// ./source, and is imported from there, not re-exported through here.
+// This file exports components, so React Fast Refresh invalidates it on
+// every edit; a context created here would be a new object each time and
+// the provider would stop matching its own children. See ./source.
 
 /** The visible focus ring of a card or row reached with the keyboard. */
 export const CARD_FOCUS = "focus-visible:outline-2 focus-visible:outline-cream";
@@ -252,6 +251,139 @@ export function CardTitle({ item, className = "" }: { item: PipelineItem; classN
   );
 }
 
+/** One card's colour: a dot that opens the same palette the columns use.
+ *
+ * A column says WHERE a song is; a card's colour is whatever its owner
+ * means by it — a client, a mood, a record. It is never the only thing
+ * carrying that meaning, since the title sits right beside it, and it is
+ * drawn as a wash rather than a fill so a coloured card still reads as a
+ * card on a near-black panel.
+ *
+ * Nothing shows until a colour is picked: an empty slot on every card
+ * would be noise on a board whose whole job is to be scanned. */
+export function CardColor({ item }: { item: PipelineItem }) {
+  const source = useSource();
+  const [open, setOpen] = useState(false);
+  const t = tr(T_PIPELINE);
+  const recolor = source.recolorCard;
+  if (!recolor) return null;
+
+  return (
+    <span className="relative flex shrink-0 items-center" onClick={(e) => e.stopPropagation()}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-label={t.colorOfCard(item.title)}
+        title={t.colorOfCard(item.title)}
+        aria-expanded={open}
+        className={`flex items-center rounded p-0.5 hover:bg-rule ${
+          item.color ? "" : "opacity-40 group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+        }`}
+      >
+        {item.color ? (
+          <StatusDot color={item.color} />
+        ) : (
+          <Palette size={12} aria-hidden className="text-engrave" />
+        )}
+      </button>
+      {open && (
+        <span
+          className="absolute right-0 top-5 z-20 flex flex-wrap items-center gap-1 rounded border border-rule-strong bg-raised p-1.5 shadow-lg"
+          onMouseLeave={() => setOpen(false)}
+        >
+          {COLUMN_COLORS.map((c) => (
+            <button
+              key={c}
+              onClick={() => {
+                recolor(item.key, c);
+                setOpen(false);
+              }}
+              aria-label={c}
+              style={{ background: c }}
+              className={`h-4 w-4 rounded-full ${item.color === c ? "ring-2 ring-cream" : ""}`}
+            />
+          ))}
+          <button
+            onClick={() => {
+              recolor(item.key, null);
+              setOpen(false);
+            }}
+            className="rounded border border-dashed border-rule-strong px-1.5 py-0.5 text-[10px] text-engrave hover:text-cream"
+          >
+            {t.noColour}
+          </button>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** What the marks on a card mean.
+ *
+ * Four different dots can sit on one card and none of them says what it
+ * is. Spelling each one out ON the card would cost exactly the density
+ * that makes a board worth scanning, so the key lives in the header
+ * instead and the cards stay terse — every mark also names itself on
+ * hover, for when only one of them is in question.
+ *
+ * It renders the real markers and reads the real colours rather than
+ * restating them, so a key that no longer matches the board is not
+ * something that can quietly happen. */
+export function CardLegend() {
+  const [open, setOpen] = useState(false);
+  const t = tr(T_PIPELINE);
+  const rows: { mark: ReactNode; label: string; why: string }[] = [
+    ...mixdownStates().map((m) => ({ mark: <StatusDot color={m.color} />, label: m.label, why: m.title })),
+    { mark: <ConflictDot on />, label: t.keyConflict, why: t.keyConflictWhy },
+    { mark: <StatusDot color={COLUMN_COLORS[5]} />, label: t.keyCardColour, why: t.keyCardColourWhy },
+    {
+      mark: <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-engrave" aria-hidden />,
+      label: t.keyRelease,
+      why: t.keyReleaseWhy,
+    },
+    { mark: <StatusDot color={stageColor("production")} />, label: t.keyStage, why: t.keyStageWhy },
+  ];
+
+  return (
+    <span className="relative flex shrink-0 items-center">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={t.keyTitle}
+        title={t.keyTitle}
+        className={`flex items-center gap-1.5 rounded-md border border-rule px-2 py-1 text-xs ${
+          open ? "bg-rule-strong text-cream" : "text-engrave hover:text-cream"
+        }`}
+      >
+        <HelpCircle size={12} aria-hidden /> {t.legend}
+      </button>
+      {open && (
+        <span
+          className="absolute right-0 top-8 z-30 flex w-80 flex-col gap-2 rounded-md border border-rule-strong bg-raised p-3 shadow-lg"
+          onMouseLeave={() => setOpen(false)}
+        >
+          {rows.map((r) => (
+            <span key={r.label} className="flex items-start gap-2 text-xs">
+              <span className="mt-1 flex w-3 shrink-0 justify-center">{r.mark}</span>
+              <span className="min-w-0">
+                <span className="text-cream">{r.label}</span>
+                <span className="text-engrave"> — {r.why}</span>
+              </span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Marks a board option, so it cannot collide with a cardMoves id. */
+const BOARD_OPT = "board:";
+
+/** How long a card must rest on another pipeline's tab before it opens.
+ * Long enough that crossing a tab on the way somewhere else does not
+ * swap the board out mid-drag. */
+const SPRING_MS = 600;
+
 /** The keyboard way to move a card (dragging is mouse only): a native menu
  * with up / down in its column and every other column, like the column
  * picker on the website's crew board. Shown on hover and on focus. */
@@ -259,19 +391,31 @@ export function MoveMenu({ item }: { item: PipelineItem }) {
   const source = useSource();
   const t = tr(T_PIPELINE);
   const moves = cardMoves(source.groups, item.key, !source.query);
-  if (moves.length === 0) return null;
+  // Other pipelines this song could go to. Moving one used to mean finding
+  // it in the Library, selecting it and using the bulk bar — not something
+  // anyone discovers, and not where you are when you decide to move it.
+  const others = source.moveToBoard && source.boards ? source.boards.list.filter((b) => b.id !== source.boards!.active) : [];
+  if (moves.length === 0 && others.length === 0) return null;
   const columns = moves.filter((m) => m.kind === "column");
   return (
     <label
       title={t.moveTo}
       onClick={(e) => e.stopPropagation()}
-      className="relative flex shrink-0 cursor-pointer items-center rounded p-0.5 text-engrave opacity-0 hover:bg-rule hover:text-cream focus-within:opacity-100 focus-within:outline-2 focus-within:outline-cream group-hover/card:opacity-100 group-focus-within/card:opacity-100"
+      // Faintly visible at rest, not hidden outright. Invisible until hover is
+      // how nobody found it: the only way to move a song between pipelines was
+      // a Library bulk bar you had to already know about.
+      className="relative flex shrink-0 cursor-pointer items-center rounded p-0.5 text-engrave opacity-40 hover:bg-rule hover:text-cream focus-within:opacity-100 focus-within:outline-2 focus-within:outline-cream group-hover/card:opacity-100 group-focus-within/card:opacity-100"
     >
       <ArrowRightLeft size={12} aria-hidden />
       <select
         value=""
         aria-label={t.moveMenu(item.title)}
         onChange={(e) => {
+          const board = e.target.value.startsWith(BOARD_OPT) ? e.target.value.slice(BOARD_OPT.length) : null;
+          if (board) {
+            source.moveToBoard?.(item.key, board);
+            return;
+          }
           const move = moves.find((m) => m.id === e.target.value);
           if (move) source.moveCard(item.key, move.columnId, move.beforeKey);
         }}
@@ -287,6 +431,15 @@ export function MoveMenu({ item }: { item: PipelineItem }) {
             {columns.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        {others.length > 0 && (
+          <optgroup label={t.toPipeline}>
+            {others.map((b) => (
+              <option key={b.id} value={`${BOARD_OPT}${b.id}`}>
+                {b.name}
               </option>
             ))}
           </optgroup>
@@ -377,9 +530,12 @@ export function usePipelineDrop() {
         if (source.editable && id && id !== columnId) source.moveColumn(id, columnIndex);
         return;
       }
-      // Only songs of this pipeline: dragged text or links aren't songs.
+      // A song, not dropped text or a link — and one of the owner's, which
+      // after a spring-loaded tab opens means it may still be on the board
+      // it was dragged from. source.moveCard brings it across.
       const key = e.dataTransfer.getData(SONG_TYPE);
-      if (source.groups.some((g) => g.items.some((i) => i.key === key))) source.moveCard(key, columnId, target);
+      const here = source.groups.flatMap((g) => g.items.map((i) => i.key));
+      if (dropTakesSong(key, here, source.knownSongs)) source.moveCard(key, columnId, target);
     },
     end() {
       setSpot(null);
@@ -421,6 +577,7 @@ export function ColumnHeader({
 
   return (
     <div
+      style={{ backgroundColor: columnTint(column.color, 0.18) }}
       draggable={source.editable && !editing}
       onDragStart={(e) => startColumnDrag(e, column.id)}
       title={source.editable && !editing ? t.dragColumns : undefined}
@@ -435,7 +592,7 @@ export function ColumnHeader({
         >
           {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
         </button>
-        <StatusDot color={stageColor(column.stage)} />
+        <ColumnColor column={column} />
         {editing ? (
           <input
             autoFocus
@@ -580,6 +737,167 @@ export function AddColumn({ compact = false }: { compact?: boolean }) {
 
 // ---- Bits ----
 
+/** Pick the pipeline, and manage the list.
+ *
+ * Only where `boards` is provided — the crew board has one shared set of
+ * columns on the server, so it has no pipelines to switch between. */
+export function BoardSwitcher({ boards, moveToBoard }: { boards?: PipelineSource["boards"]; moveToBoard?: PipelineSource["moveToBoard"] }) {
+  // Takes `boards` as a prop, NOT useSource(): this renders in the page
+  // header, which is outside PipelineSourceProvider. Reading the context
+  // here threw and took the whole app down to a black screen.
+  //
+  // Names are edited INLINE, like a column's. window.prompt is not
+  // implemented in Tauri's webview — it returns null, so the + button and
+  // rename silently did nothing at all. (window.confirm does work, which is
+  // what made the gap easy to miss.)
+  const [editing, setEditing] = useState<string | null>(null);
+  // The tab a card is being held over. Only one board is on screen at a
+  // time, so there is nowhere else to drop a song for another pipeline —
+  // its tab is the only thing standing in for it.
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  const cancelled = useRef(false);
+  // Spring-loaded tabs, like a folder in Finder: hold a card over another
+  // pipeline's tab and it opens, so you can put the song in the column you
+  // want rather than wherever its stage lands it. Deliberately slow — an
+  // accidental pass over a tab must not swap the board out from under you.
+  const spring = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopSpring = () => {
+    if (spring.current) clearTimeout(spring.current);
+    spring.current = null;
+  };
+  useEffect(() => stopSpring, []);
+  const t = tr(T_PIPELINE);
+  if (!boards || boards.list.length === 0) return null;
+  const current = boards.list.find((b) => b.id === boards.active) ?? boards.list[0];
+
+  const commit = (value: string) => {
+    const name = value.trim();
+    if (!cancelled.current && name) {
+      if (editing === "+") boards.add(name);
+      else if (editing) boards.rename(editing, name);
+    }
+    cancelled.current = false;
+    setEditing(null);
+  };
+
+  const nameInput = (defaultValue: string, label: string) => (
+    <input
+      autoFocus
+      defaultValue={defaultValue}
+      maxLength={NAME_MAX}
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          cancelled.current = true;
+          setEditing(null);
+        }
+      }}
+      onBlur={(e) => commit(e.currentTarget.value)}
+      className="w-36 rounded-md border border-hot bg-chassis px-3 py-1.5 text-sm text-cream focus:outline-none"
+    />
+  );
+
+  return (
+    <div className="flex items-center gap-1.5" role="group" aria-label={t.pipelines}>
+      <div className="flex items-center gap-1" role="tablist" aria-label={t.pipelines}>
+        {boards.list.map((b) =>
+          editing === b.id ? (
+            <span key={b.id}>{nameInput(b.name, t.renamePipeline(b.name))}</span>
+          ) : (
+            <button
+              key={b.id}
+              role="tab"
+              aria-selected={b.id === boards.active}
+              onClick={() => boards.setActive(b.id)}
+              onDoubleClick={() => setEditing(b.id)}
+              onDragOver={(e) => {
+                // Its own tab is not a move, and a dragged column belongs
+                // to this board alone — neither is a drop.
+                if (!moveToBoard || b.id === boards.active || dragKind(e) !== "song") return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setDropOn(b.id);
+                // Armed once per hover, not on every dragover event.
+                if (!spring.current) {
+                  spring.current = setTimeout(() => {
+                    spring.current = null;
+                    setDropOn(null);
+                    boards.setActive(b.id);
+                  }, SPRING_MS);
+                }
+              }}
+              onDragLeave={() => {
+                stopSpring();
+                setDropOn((on) => (on === b.id ? null : on));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                stopSpring();
+                setDropOn(null);
+                const key = e.dataTransfer.getData(SONG_TYPE);
+                if (moveToBoard && key && b.id !== boards.active) moveToBoard(key, b.id);
+              }}
+              title={moveToBoard && b.id !== boards.active ? t.dropOnPipeline(b.name) : t.renameHint}
+              // Its own row and its own weight: this picks which pipeline
+              // the whole board shows, which is a bigger thing than the
+              // view buttons it used to be squeezed against — and at that
+              // size the second pipeline's name was getting clipped off
+              // the end of the header altogether.
+              className={`flex items-center gap-2 rounded-md border px-3.5 py-1.5 text-sm ${
+                dropOn === b.id
+                  ? "border-dashed border-hot bg-hot/20 text-cream"
+                  : b.id === boards.active
+                    ? "border-hot/60 bg-hot/10 font-medium text-cream"
+                    : "border-rule text-engrave hover:border-rule-strong hover:text-cream"
+              }`}
+            >
+              {b.name}
+              <span className={`font-mono text-[11px] ${b.id === boards.active ? "text-cream/70" : "text-engrave"}`}>{b.count}</span>
+            </button>
+          ),
+        )}
+        {editing === "+" && <span>{nameInput("", t.newPipelineName)}</span>}
+      </div>
+      <button
+        onClick={() => setEditing("+")}
+        aria-label={t.newPipeline}
+        title={t.newPipeline}
+        className="rounded-md border border-dashed border-rule px-2 py-1.5 text-engrave hover:border-rule-strong hover:text-cream"
+      >
+        <Plus size={14} />
+      </button>
+      {boards.list.length > 1 && (
+        <ConfirmButton
+          label={<Trash2 size={14} aria-label={t.removePipeline(current.name)} />}
+          confirmLabel={t.removeConfirm}
+          onConfirm={() => boards.remove(current.id)}
+          className="rounded-md border border-transparent px-2 py-1.5 text-xs text-engrave hover:bg-rule hover:text-red-300"
+        />
+      )}
+    </div>
+  );
+}
+
+/** "The crew put this in another stage". Not a conflict: nothing is waiting
+ * to be resolved, your board simply shows your own filing while the crew's
+ * stage differs. The stage NAME is in the label, so the mark is never the
+ * only thing carrying it. */
+export function CrewMovedMark({ stage }: { stage?: SongStatus | null }) {
+  if (!stage) return null;
+  const t = tr(T_PIPELINE);
+  const label = stageLabel(stage);
+  return (
+    <span
+      title={t.crewMoved(label)}
+      aria-label={t.crewMovedLabel(label)}
+      className="shrink-0 rounded border border-rule-strong px-1 text-[10px] leading-4 text-engrave"
+    >
+      {label}
+    </span>
+  );
+}
+
 export function ConflictDot({ on }: { on?: boolean }) {
   if (!on) return null;
   return (
@@ -609,5 +927,60 @@ export function SourceError() {
         </button>
       )}
     </div>
+  );
+}
+
+/** The column's dot, and — on your own pipeline — a palette behind it.
+ *
+ * The dot stays a dot: the stage NAME is always rendered next to it, so a
+ * recoloured column never makes colour the only carrier of meaning. The
+ * palette deliberately excludes the stage ramp, so a custom colour cannot
+ * impersonate a lifecycle stage the crew reads. */
+function ColumnColor({ column }: { column: PipelineColumn }) {
+  const source = useSource();
+  const [open, setOpen] = useState(false);
+  const t = tr(T_PIPELINE);
+  const recolor = source.editable ? source.recolor : undefined;
+
+  if (!recolor) return <StatusDot color={columnColor(column)} />;
+  return (
+    <span className="relative flex shrink-0 items-center">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        aria-label={t.colorOf(column.name)}
+        aria-expanded={open}
+        className="flex items-center rounded p-0.5 hover:bg-rule"
+      >
+        <StatusDot color={columnColor(column)} />
+      </button>
+      {open && (
+        <span
+          className="absolute left-0 top-5 z-20 flex flex-wrap items-center gap-1 rounded border border-rule-strong bg-raised p-1.5 shadow-lg"
+          onMouseLeave={() => setOpen(false)}
+        >
+          {COLUMN_COLORS.map((c) => (
+            <button
+              key={c}
+              onClick={() => {
+                recolor(column.id, c);
+                setOpen(false);
+              }}
+              aria-label={c}
+              style={{ background: c }}
+              className={`h-4 w-4 rounded-full ${column.color === c ? "ring-2 ring-cream" : ""}`}
+            />
+          ))}
+          <button
+            onClick={() => {
+              recolor(column.id, null);
+              setOpen(false);
+            }}
+            className="rounded border border-dashed border-rule-strong px-1.5 py-0.5 text-[10px] text-engrave hover:text-cream"
+          >
+            {t.stageColour}
+          </button>
+        </span>
+      )}
+    </span>
   );
 }

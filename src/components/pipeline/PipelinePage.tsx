@@ -4,7 +4,8 @@ import { usePipelineView, type PipelineViewKind } from "../../store/usePipelineV
 import { PipelineBoard } from "./PipelineBoard";
 import { PipelineList } from "./PipelineList";
 import { PipelineTable } from "./PipelineTable";
-import { PipelineSourceProvider, T_PIPELINE, type PipelineSource } from "./shared";
+import { BoardSwitcher, CardLegend, T_PIPELINE } from "./shared";
+import { PipelineSourceProvider, type PipelineSource } from "./source";
 import { tr } from "../../i18n";
 
 // A pipeline page: title, search, Board / List / Table, over a source. Your
@@ -44,6 +45,7 @@ export function PipelinePage({ title, sub, source, empty }: { title: string; sub
             </button>
           )}
         </label>
+        <CardLegend />
         <div className="flex rounded-md border border-rule p-0.5 text-xs" role="tablist" aria-label={t.viewLabel}>
           {VIEWS.map(({ id, icon: Icon }) => (
             <button
@@ -58,6 +60,15 @@ export function PipelinePage({ title, sub, source, empty }: { title: string; sub
           ))}
         </div>
       </div>
+      {/* A row of its own. In the header it sat fifth among title, search,
+          key and the view buttons, small enough to miss and narrow enough
+          that the second pipeline's name was clipped. Only drawn where
+          pipelines exist: the crew board has one shared board. */}
+      {source.boards && source.boards.list.length > 0 && (
+        <div className="flex items-center gap-2 border-b border-rule px-6 py-2">
+          <BoardSwitcher boards={source.boards} moveToBoard={source.moveToBoard} />
+        </div>
+      )}
       {source.scoped && (
         <div className="flex items-center gap-1.5 border-b border-rule px-6 py-1.5 text-xs text-engrave">
           <span className="text-cream">{source.scoped.label}</span>
