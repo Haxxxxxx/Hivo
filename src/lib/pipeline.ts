@@ -1,4 +1,5 @@
-import type { PipelineColumn, PipelineConfig, ProjectInfo, SongMeta, SongStatus, Workspace } from "../types";
+import type { PipelineBoard, PipelineColumn, PipelineConfig, ProjectInfo, SongMeta, SongStatus, Workspace } from "../types";
+import { dict, tr } from "../i18n";
 import { STATUSES, UNSORTED, lastSaveMs, newId, stageNames } from "./songs";
 
 // The pipeline: ONE model behind the board, the list and the table.
@@ -25,6 +26,62 @@ export function stageColor(stage: SongStatus | null): string {
   return STATUSES.find((s) => s.id === stage)?.color ?? UNSORTED.color;
 }
 
+/** The colours a column may be given.
+ *
+ * A fixed set, not a free colour field: System 02 is a dark panel and an
+ * arbitrary hex is one bad pick away from unreadable. The first entry is the
+ * hot orange the app already uses; the rest are distinct at a glance on
+ * #161614 and distinguishable for the common colour-vision deficiencies.
+ * Stage colours stay out of it, so a custom colour never impersonates a
+ * lifecycle stage. */
+export const COLUMN_COLORS = ["#E8732A", "#D64545", "#C9A227", "#3F9E54", "#36A0A8", "#8A63D2", "#C45FA0"] as const;
+
+export function isColumnColor(value: unknown): value is string {
+  return typeof value === "string" && (COLUMN_COLORS as readonly string[]).includes(value);
+}
+
+/** What a column's dot shows: the user's colour, else the stage's.
+ *
+ * The stage NAME is always rendered next to the dot, so meaning is never
+ * carried by colour alone even when a column is recoloured. */
+export function columnColor(column: { stage: SongStatus | null; color?: string }): string {
+  return isColumnColor(column.color) ? column.color : stageColor(column.stage);
+}
+
+/** A column's colour as a translucent wash, for the column itself.
+ *
+ * A dot was not enough to see at a glance, which is the whole point of
+ * colouring a column. The wash is deliberately weak: System 02 panels are
+ * near-black and a solid fill would fight the cards sitting on it, so the
+ * colour reads as a tint of the panel rather than a block of paint.
+ *
+ * Returns "transparent" for anything that isn't one of COLUMN_COLORS, so a
+ * stage-coloured (uncustomised) column keeps the plain panel it has today. */
+export function columnTint(color: string | undefined, alpha: number): string {
+  if (!isColumnColor(color)) return "transparent";
+  const n = Number.parseInt(color.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Sets (or clears, with null) a column's colour. Unknown colour, unknown
+ * column, or no actual change: the workspace is returned untouched, so a
+ * stray click never rewrites workspace.json. */
+export function recolorColumn(ws: Workspace, id: string, color: string | null): Workspace {
+  if (color !== null && !isColumnColor(color)) return ws;
+  const cfg = resolvePipeline(ws);
+  const column = cfg.columns.find((c) => c.id === id);
+  if (!column || (column.color ?? null) === color) return ws;
+  return withPipeline(ws, {
+    ...cfg,
+    columns: cfg.columns.map((c) => {
+      if (c.id !== id) return c;
+      const { color: _drop, ...rest } = c;
+      return color === null ? rest : { ...rest, color };
+    }),
+  });
+}
+
 export function cleanName(name: unknown): string {
   return typeof name === "string" ? name.replace(/\s+/g, " ").trim().slice(0, NAME_MAX) : "";
 }
@@ -34,13 +91,109 @@ export function defaultPipeline(): PipelineConfig {
   return { columns: STAGE_ORDER.map((stage) => ({ id: stage ?? "unsorted", name: stageLabel(stage), stage })), order: {} };
 }
 
+const T_BOARD = dict({ firstBoard: "Songs" }, { firstBoard: "Sons" });
+
+/** The id a workspace from before pipelines existed is migrated onto. */
+export const DEFAULT_BOARD_ID = "default";
+
+function defaultBoardName(): string {
+  return tr(T_BOARD).firstBoard;
+}
+
+/** Every pipeline, repaired, with a pre-boards workspace migrated in.
+ *
+ * Never empty and `active` always names a real board: a workspace that lost
+ * its boards must still show the songs, not a blank screen. */
+export function resolveBoards(ws: Pick<Workspace, "pipeline" | "pipelines">): { active: string; boards: PipelineBoard[] } {
+  const stored = ws.pipelines;
+  const boards: PipelineBoard[] = [];
+  const seen = new Set<string>();
+  for (const b of Array.isArray(stored?.boards) ? stored.boards : []) {
+    if (!b || typeof b.id !== "string" || !b.id || seen.has(b.id)) continue;
+    seen.add(b.id);
+    boards.push({ id: b.id, name: cleanName(b.name) || defaultBoardName(), config: b.config ?? defaultPipeline() });
+  }
+  if (boards.length === 0) {
+    // Pre-boards workspace: its single pipeline becomes the first board, so
+    // nothing the user arranged is lost.
+    boards.push({ id: DEFAULT_BOARD_ID, name: defaultBoardName(), config: ws.pipeline ?? defaultPipeline() });
+  }
+  const active = boards.some((b) => b.id === stored?.active) ? stored!.active : boards[0].id;
+  return { active, boards };
+}
+
+export function activeBoard(ws: Pick<Workspace, "pipeline" | "pipelines">): PipelineBoard {
+  const { active, boards } = resolveBoards(ws);
+  return boards.find((b) => b.id === active) ?? boards[0];
+}
+
+/** The board a song belongs to: its own, or the first one for every song
+ * that predates pipelines. */
+export function boardOfSong(meta: SongMeta | undefined, boards: PipelineBoard[]): string {
+  const id = meta?.pipeline;
+  return id && boards.some((b) => b.id === id) ? id : boards[0].id;
+}
+
+export function setActiveBoard(ws: Workspace, id: string): Workspace {
+  const { active, boards } = resolveBoards(ws);
+  if (id === active || !boards.some((b) => b.id === id)) return ws;
+  return { ...ws, pipeline: boards.find((b) => b.id === id)!.config, pipelines: { active: id, boards } };
+}
+
+export function addBoard(ws: Workspace, name: string, id = newId()): Workspace {
+  const clean = cleanName(name);
+  const { boards } = resolveBoards(ws);
+  if (!clean || boards.some((b) => b.id === id)) return ws;
+  const config = defaultPipeline();
+  // Switches to it. Creating a pipeline and being left on the old one reads
+  // as nothing having happened — and the new board looks like it has the
+  // wrong columns, because you are still looking at the previous one.
+  return { ...ws, pipeline: config, pipelines: { active: id, boards: [...boards, { id, name: clean, config }] } };
+}
+
+export function renameBoard(ws: Workspace, id: string, name: string): Workspace {
+  const clean = cleanName(name);
+  const { active, boards } = resolveBoards(ws);
+  if (!clean || !boards.some((b) => b.id === id)) return ws;
+  return { ...ws, pipelines: { active, boards: boards.map((b) => (b.id === id ? { ...b, name: clean } : b)) } };
+}
+
+/** Removes a pipeline. Its songs move to the first remaining one rather than
+ * disappearing, and the last pipeline can never be removed. */
+export function removeBoard(ws: Workspace, id: string): Workspace {
+  const { active, boards } = resolveBoards(ws);
+  if (boards.length < 2 || !boards.some((b) => b.id === id)) return ws;
+  const left = boards.filter((b) => b.id !== id);
+  const home = left[0].id;
+  const songs: Record<string, SongMeta> = {};
+  for (const [path, meta] of Object.entries(ws.songs)) {
+    songs[path] = meta?.pipeline === id ? { ...meta, pipeline: home } : meta;
+  }
+  const nextActive = active === id ? home : active;
+  return { ...ws, songs, pipeline: left.find((b) => b.id === nextActive)!.config, pipelines: { active: nextActive, boards: left } };
+}
+
+/** Puts a song on another pipeline. Its column pin is dropped: column ids
+ * belong to the board it left, so keeping it would pin the card to a column
+ * that doesn't exist here. */
+export function moveSongToBoard(ws: Workspace, path: string, id: string): Workspace {
+  const { boards } = resolveBoards(ws);
+  const meta = ws.songs[path];
+  if (!meta || !boards.some((b) => b.id === id) || boardOfSong(meta, boards) === id) return ws;
+  const { column: _drop, ...rest } = meta;
+  return { ...ws, songs: { ...ws.songs, [path]: { ...rest, pipeline: id } } };
+}
+
 const stageIndex = (stage: SongStatus | null) => STAGE_ORDER.indexOf(stage);
 
 /** The workspace's pipeline, repaired: bad or duplicate columns dropped,
  * names cleaned, and any stage left without a column gets its default one
  * back (in lifecycle position), so no song can ever fall off the board. */
-export function resolvePipeline(ws: Pick<Workspace, "pipeline">): PipelineConfig {
-  const stored = ws.pipeline;
+export function resolvePipeline(ws: Pick<Workspace, "pipeline" | "pipelines">): PipelineConfig {
+  // The ACTIVE board's columns. Every column mutator goes through here and
+  // withPipeline(), so they all act on the pipeline the user is looking at
+  // without knowing boards exist.
+  const stored = activeBoard(ws).config;
   if (!stored || !Array.isArray(stored.columns)) return defaultPipeline();
   const seen = new Set<string>();
   const columns: PipelineColumn[] = [];
@@ -52,7 +205,10 @@ export function resolvePipeline(ws: Pick<Workspace, "pipeline">): PipelineConfig
     // current one: switching language mustn't leave "Creation" in French.
     const name = cleanName(c.name);
     const isDefault = stageNames(stage).some((n) => n.toLowerCase() === name.toLowerCase());
-    columns.push({ id: c.id, name: name && !isDefault ? name : stageLabel(stage), stage });
+    // Keep a valid stored colour: this loop rebuilds every column, so a
+    // field it forgets is silently dropped on the next read.
+    const color = isColumnColor(c.color) ? { color: c.color } : {};
+    columns.push({ id: c.id, name: name && !isDefault ? name : stageLabel(stage), stage, ...color });
   }
   for (const stage of STAGE_ORDER) {
     if (columns.some((c) => c.stage === stage)) continue;
@@ -104,6 +260,57 @@ export function groupSongs(songs: ProjectInfo[], ws: Workspace, cfg = resolvePip
   const groups = new Map(cfg.columns.map((c) => [c.id, [] as ProjectInfo[]]));
   for (const s of songs) groups.get(columnOf(ws.songs[s.path], cfg).id)!.push(s);
   return cfg.columns.map((column) => ({ column, songs: orderCards(groups.get(column.id)!, cfg.order[column.id]) }));
+}
+
+/** Which "nothing here" screen a pipeline owes the user, if any.
+ *
+ * An empty BOARD is not an empty LIBRARY. A board is empty because its
+ * songs sit on another pipeline, so its columns have to stay on screen —
+ * they are the drop target, and the proof the new pipeline came up with
+ * the default set. An empty library has nothing to show anywhere, and six
+ * blank columns are just noise.
+ *
+ * Telling them apart lived in JSX, where no test could reach it, and the
+ * board got the library's screen: someone with ten songs was told to go
+ * link a folder, and their new pipeline looked blank.
+ *
+ * A query that filters everything out is neither — that is a search with
+ * no hits, and the views say so themselves. */
+export function pipelineEmptyState(p: { total: number; libraryTotal?: number; query: string }): "library" | "board" | null {
+  if (p.query.trim() || p.total > 0) return null;
+  return (p.libraryTotal ?? p.total) === 0 ? "library" : "board";
+}
+
+/** Sets (or clears, with null) a song's own colour.
+ *
+ * Same palette as the columns, on purpose: two colour vocabularies on one
+ * board would be read as meaning two different things. Unknown colour,
+ * unknown song, or no actual change leaves the workspace untouched, so a
+ * stray click never rewrites workspace.json. */
+export function recolorSong(ws: Workspace, path: string, color: string | null): Workspace {
+  if (color !== null && !isColumnColor(color)) return ws;
+  const meta = ws.songs[path];
+  if (!meta || (meta.color ?? null) === color) return ws;
+  const { color: _drop, ...rest } = meta;
+  return { ...ws, songs: { ...ws.songs, [path]: color === null ? rest : { ...rest, color } } };
+}
+
+/** Does a drop carrying `key` belong on this pipeline?
+ *
+ * It guards against dropped text, links or files being read as a song
+ * key, so it cannot simply accept whatever arrives. It used to ask only
+ * whether the key was on THIS board, which was right while a song could
+ * never be anywhere else — and silently wrong the moment pipelines
+ * existed: holding a card over another pipeline's tab opens that board, so
+ * the card still in hand belongs to the one just left. The guard threw the
+ * drop away and the song appeared to snap back where it came from.
+ *
+ * `known` is every song the pipeline's owner has, across all of them. The
+ * crew board passes none and keeps the old rule — its songs really are
+ * only the ones on it. */
+export function dropTakesSong(key: string, onThisBoard: string[], known?: string[]): boolean {
+  if (!key) return false;
+  return (known ?? onThisBoard).includes(key);
 }
 
 // ---- Shared filtering and sorting ----
@@ -184,7 +391,13 @@ export function sortRows(rows: PipelineRow[], key: SortKey, dir: 1 | -1, ws: Wor
 
 // ---- Edits (pure: workspace in, workspace out) ----
 
-const withPipeline = (ws: Workspace, cfg: PipelineConfig): Workspace => ({ ...ws, pipeline: cfg });
+const withPipeline = (ws: Workspace, cfg: PipelineConfig): Workspace => {
+  const { active, boards } = resolveBoards(ws);
+  const next = boards.map((b) => (b.id === active ? { ...b, config: cfg } : b));
+  // `pipeline` is kept mirroring the active board so an older build still
+  // opens this workspace with a real board rather than an empty one.
+  return { ...ws, pipeline: cfg, pipelines: { active, boards: next } };
+};
 
 export function renameColumn(ws: Workspace, id: string, name: string): Workspace {
   const clean = cleanName(name);
@@ -242,6 +455,30 @@ export function moveColumn(ws: Workspace, id: string, toIndex: number): Workspac
  * changes only if the column is on another stage: reordering within a stage
  * is never sent to the crew. `songs` = the songs on the board, to know the
  * column's current order. */
+/** Drop a song onto a column of a pipeline it is NOT on yet: it joins
+ * that pipeline and lands in that column, in one step.
+ *
+ * `moveCard` alone refuses — it only knows the songs on the board it was
+ * given, and a song arriving from elsewhere is not among them. Hovering
+ * another pipeline's tab mid-drag opens it, so the card you are still
+ * holding belongs to the board you just left; without this, dropping it
+ * did nothing at all.
+ *
+ * One workspace write, not two: moving the song and placing it must not be
+ * separable, or a failure between them leaves it on the new pipeline in
+ * whatever column its stage happens to pick. */
+export function moveCardFromBoard(
+  ws: Workspace,
+  songs: ProjectInfo[],
+  path: string,
+  toColumnId: string,
+  beforePath: string | null = null,
+  now = Date.now(),
+): Workspace {
+  const joined = moveSongToBoard(ws, path, activeBoard(ws).id);
+  return moveCard(joined, songs, path, toColumnId, beforePath, now);
+}
+
 export function moveCard(
   ws: Workspace,
   songs: ProjectInfo[],

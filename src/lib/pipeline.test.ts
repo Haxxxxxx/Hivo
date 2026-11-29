@@ -1,21 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectInfo, Workspace } from "../types";
-import {
-  addColumn,
-  canRemoveColumn,
-  cardMoves,
-  columnOf,
-  defaultPipeline,
-  filterSongs,
-  flatRows,
-  groupSongs,
-  moveCard,
-  moveColumn,
-  removeColumn,
-  renameColumn,
-  resolvePipeline,
-  sortRows,
-} from "./pipeline";
+import type { ProjectInfo, SongMeta, Workspace } from "../types";
+import { activeBoard, addBoard, addColumn, boardOfSong, canRemoveColumn, cardMoves, COLUMN_COLORS, columnColor, columnOf, columnTint, DEFAULT_BOARD_ID, defaultPipeline, dropTakesSong, filterSongs, flatRows, groupSongs, moveCard, moveCardFromBoard, moveColumn, moveSongToBoard, pipelineEmptyState, recolorColumn, recolorSong, removeBoard, removeColumn, renameBoard, renameColumn, resolveBoards, resolvePipeline, setActiveBoard, sortRows, stageColor } from "./pipeline";
 
 const NOW = Date.UTC(2026, 9, 14);
 const song = (name: string, daysAgo = 1, bpm: number | null = null) =>
@@ -210,5 +195,258 @@ describe("cardMoves", () => {
 
   it("knows nothing about a card that isn't on the board", () => {
     expect(cardMoves(groups, "nope")).toEqual([]);
+  });
+});
+
+describe("separate pipelines", () => {
+  const w = (over: Partial<Workspace> = {}): Workspace => ({ ...ws(), ...over }) as Workspace;
+
+  it("migrates a workspace from before pipelines existed", () => {
+    // The single pipeline the user already arranged becomes board one —
+    // losing their columns on upgrade would be unforgivable.
+    const legacy = renameColumn(ws(), "production", "Studio");
+    const { active, boards } = resolveBoards(legacy);
+    expect(boards).toHaveLength(1);
+    expect(boards[0].id).toBe(DEFAULT_BOARD_ID);
+    expect(active).toBe(DEFAULT_BOARD_ID);
+    expect(boards[0].config.columns.find((c) => c.stage === "production")!.name).toBe("Studio");
+  });
+
+  it("never returns an empty set, or an active id that isn't there", () => {
+    const broken = w({ pipelines: { active: "ghost", boards: [] } });
+    const { active, boards } = resolveBoards(broken);
+    expect(boards.length).toBeGreaterThan(0);
+    expect(boards.some((b) => b.id === active)).toBe(true);
+  });
+
+  it("adds, renames and switches", () => {
+    let x = addBoard(ws(), "Beats", "beats");
+    expect(resolveBoards(x).boards.map((b) => b.name)).toContain("Beats");
+    x = renameBoard(x, "beats", "Instrus");
+    expect(resolveBoards(x).boards.find((b) => b.id === "beats")!.name).toBe("Instrus");
+    x = setActiveBoard(x, "beats");
+    expect(activeBoard(x).id).toBe("beats");
+  });
+
+  it("edits columns on the ACTIVE pipeline only", () => {
+    // The whole seam: every column mutator goes through resolvePipeline and
+    // withPipeline, so it must land on the board being looked at.
+    let x = addBoard(ws(), "Beats", "beats");
+    x = setActiveBoard(x, "beats");
+    x = renameColumn(x, "production", "Drums");
+    const boards = resolveBoards(x).boards;
+    expect(boards.find((b) => b.id === "beats")!.config.columns.find((c) => c.stage === "production")!.name).toBe("Drums");
+    expect(boards.find((b) => b.id === DEFAULT_BOARD_ID)!.config.columns.find((c) => c.stage === "production")!.name).not.toBe("Drums");
+  });
+
+  it("puts songs from before pipelines on the first board", () => {
+    const boards = resolveBoards(ws()).boards;
+    expect(boardOfSong(undefined, boards)).toBe(boards[0].id);
+    expect(boardOfSong({ pipeline: "ghost" } as SongMeta, boards)).toBe(boards[0].id);
+  });
+
+  it("moves a song to another pipeline and drops its column pin", () => {
+    // Column ids belong to the board it left; keeping the pin would point
+    // at a column that doesn't exist on the new board.
+    let x = addBoard(w({ songs: { "/p/A.flp": { status: "production", column: "production" } } }), "Beats", "beats");
+    x = moveSongToBoard(x, "/p/A.flp", "beats");
+    expect(x.songs["/p/A.flp"].pipeline).toBe("beats");
+    expect(x.songs["/p/A.flp"].column).toBeUndefined();
+  });
+
+  it("lands a moved song in the other board's column for its stage", () => {
+    // What the move menu and the drawer picker promise: it leaves one
+    // pipeline and is VISIBLE on the other, not merely retagged.
+    let x = addBoard(w({ songs: { "/p/A.flp": { status: "production", column: "production" } } }), "Beats", "beats");
+    x = moveSongToBoard(x, "/p/A.flp", "beats");
+    x = setActiveBoard(x, "beats");
+    const song = { path: "/p/A.flp", name: "A" } as unknown as ProjectInfo;
+    const holding = groupSongs([song], x).filter((g) => g.songs.length > 0);
+    expect(holding).toHaveLength(1);
+    expect(holding[0].column.stage).toBe("production");
+  });
+
+  it("drops a song from another pipeline into the column it was dropped on", () => {
+    // The spring-loaded tab opens the other pipeline mid-drag, so the card
+    // still in hand belongs to the board just left. moveCard alone refuses
+    // it — it only knows the songs it was given — and the drop did nothing.
+    let x = addBoard(w({ songs: { "/p/A.flp": { status: "creation" } } }), "Beats", "beats");
+    x = setActiveBoard(x, "beats");
+    const song = { path: "/p/A.flp", name: "A" } as unknown as ProjectInfo;
+    const prep = resolvePipeline(x).columns.find((c) => c.stage === "prep")!;
+
+    // moveCard on its own: the song is not on this board, so nothing moves.
+    expect(moveCard(x, [], "/p/A.flp", prep.id)).toBe(x);
+
+    const after = moveCardFromBoard(x, [song], "/p/A.flp", prep.id);
+    expect(after.songs["/p/A.flp"].pipeline).toBe("beats");
+    expect(columnOf(after.songs["/p/A.flp"], resolvePipeline(after)).id).toBe(prep.id);
+  });
+
+  it("gives a card its own colour, from the same palette as the columns", () => {
+    const x = recolorSong(w({ songs: { "/p/A.flp": { status: "creation" } } }), "/p/A.flp", COLUMN_COLORS[2]);
+    expect(x.songs["/p/A.flp"].color).toBe(COLUMN_COLORS[2]);
+    // Cleared, not set to a blank: an absent colour is the uncoloured card.
+    expect(recolorSong(x, "/p/A.flp", null).songs["/p/A.flp"].color).toBeUndefined();
+  });
+
+  it("leaves the workspace untouched on a colour that changes nothing", () => {
+    // Same identity back, so a stray click never rewrites workspace.json.
+    const base = w({ songs: { "/p/A.flp": { status: "creation" } } });
+    expect(recolorSong(base, "/p/A.flp", null)).toBe(base);
+    expect(recolorSong(base, "/p/missing.flp", COLUMN_COLORS[0])).toBe(base);
+    expect(recolorSong(base, "/p/A.flp", "#ff0000")).toBe(base);
+    const once = recolorSong(base, "/p/A.flp", COLUMN_COLORS[1]);
+    expect(recolorSong(once, "/p/A.flp", COLUMN_COLORS[1])).toBe(once);
+  });
+
+  it("keeps a card's colour and its column apart", () => {
+    // A column says where the song is; the colour is the user's own note.
+    // Moving it between pipelines must not wash that off.
+    let x = addBoard(w({ songs: { "/p/A.flp": { status: "creation" } } }), "Beats", "beats");
+    x = recolorSong(x, "/p/A.flp", COLUMN_COLORS[3]);
+    x = moveSongToBoard(x, "/p/A.flp", "beats");
+    expect(x.songs["/p/A.flp"].color).toBe(COLUMN_COLORS[3]);
+    expect(x.songs["/p/A.flp"].pipeline).toBe("beats");
+  });
+
+  it("takes a drop from the pipeline the card was dragged from", () => {
+    // The reported bug: spring-loaded tab opens the other pipeline, you
+    // drop, and the song snaps back. The guard asked only whether the key
+    // was on THIS board — and after the switch it is not.
+    expect(dropTakesSong("/p/A.flp", [], ["/p/A.flp", "/p/B.flp"])).toBe(true);
+  });
+
+  it("still refuses dropped text that is not a song", () => {
+    expect(dropTakesSong("https://example.com", ["/p/A.flp"], ["/p/A.flp"])).toBe(false);
+    expect(dropTakesSong("", ["/p/A.flp"], ["/p/A.flp"])).toBe(false);
+  });
+
+  it("keeps the old rule where there is nothing else to come from", () => {
+    // The crew board passes no song list: its songs really are only the
+    // ones on it, so a key from anywhere else is not a song it can take.
+    expect(dropTakesSong("/p/A.flp", ["/p/A.flp"])).toBe(true);
+    expect(dropTakesSong("/p/Z.flp", ["/p/A.flp"])).toBe(false);
+  });
+
+  it("keeps the last pipeline, and rehomes songs when one goes", () => {
+    let x = addBoard(w({ songs: { "/p/A.flp": { status: "production" } } }), "Beats", "beats");
+    x = moveSongToBoard(x, "/p/A.flp", "beats");
+    x = removeBoard(x, "beats");
+    // The song came back rather than vanishing with its board.
+    expect(resolveBoards(x).boards).toHaveLength(1);
+    expect(x.songs["/p/A.flp"].pipeline).toBe(DEFAULT_BOARD_ID);
+    // And the one remaining board cannot be removed.
+    expect(removeBoard(x, DEFAULT_BOARD_ID)).toBe(x);
+  });
+
+  it("still writes the legacy field, so an older build opens fine", () => {
+    const x = renameColumn(addBoard(ws(), "Beats", "beats"), "production", "Studio");
+    expect(x.pipeline?.columns.find((c) => c.stage === "production")!.name).toBe("Studio");
+  });
+});
+
+describe("a new pipeline's columns", () => {
+  it("starts with the default column per stage", () => {
+    let x = addBoard(ws(), "Prods", "prods");
+    x = setActiveBoard(x, "prods");
+    const cfg = resolvePipeline(x);
+    expect(cfg.columns.map((c) => c.stage)).toEqual(defaultPipeline().columns.map((c) => c.stage));
+    expect(cfg.columns.map((c) => c.name)).toEqual(defaultPipeline().columns.map((c) => c.name));
+  });
+
+  it("switches to the pipeline it just created", () => {
+    // Being left on the old board reads as nothing having happened.
+    const x = addBoard(ws(), "Prods", "prods");
+    expect(activeBoard(x).id).toBe("prods");
+  });
+
+  it("does not inherit another pipeline's renamed columns", () => {
+    let x = renameColumn(ws(), "production", "Studio");
+    x = addBoard(x, "Prods", "prods");
+    x = setActiveBoard(x, "prods");
+    expect(resolvePipeline(x).columns.map((c) => c.name)).not.toContain("Studio");
+  });
+});
+
+describe("column colours", () => {
+  const ws = (): Workspace => ({ songs: {}, albums: [], people: [] }) as unknown as Workspace;
+
+  it("falls back to the stage ramp until a colour is set", () => {
+    const cfg = resolvePipeline(ws());
+    const first = cfg.columns[0];
+    expect(columnColor(first)).toBe(stageColor(first.stage));
+    expect(columnColor({ ...first, color: COLUMN_COLORS[0] })).toBe(COLUMN_COLORS[0]);
+  });
+
+  it("stores and clears a colour", () => {
+    const base = ws();
+    const id = resolvePipeline(base).columns[0].id;
+    const painted = recolorColumn(base, id, COLUMN_COLORS[2]);
+    expect(resolvePipeline(painted).columns[0].color).toBe(COLUMN_COLORS[2]);
+    const cleared = recolorColumn(painted, id, null);
+    expect(resolvePipeline(cleared).columns[0].color).toBeUndefined();
+  });
+
+  it("refuses a colour that is not on the palette", () => {
+    // An arbitrary hex on a dark panel is one bad pick from unreadable, and
+    // a stage colour would let a column impersonate a lifecycle stage.
+    const base = ws();
+    const id = resolvePipeline(base).columns[0].id;
+    expect(recolorColumn(base, id, "#ff0000")).toBe(base);
+    expect(recolorColumn(base, id, stageColor("prep"))).toBe(base);
+  });
+
+  it("changes nothing when there is nothing to change", () => {
+    const base = ws();
+    const id = resolvePipeline(base).columns[0].id;
+    expect(recolorColumn(base, id, null)).toBe(base);
+    expect(recolorColumn(base, "nope", COLUMN_COLORS[0])).toBe(base);
+  });
+});
+
+describe("columnTint", () => {
+  it("washes a palette colour at the given strength", () => {
+    // #E8732A -> 232, 115, 42
+    expect(columnTint(COLUMN_COLORS[0], 0.18)).toBe("rgba(232, 115, 42, 0.18)");
+  });
+
+  it("is transparent for a column with no colour of its own", () => {
+    // An uncustomised column keeps the plain panel it has today.
+    expect(columnTint(undefined, 0.18)).toBe("transparent");
+  });
+
+  it("is transparent for anything off the palette", () => {
+    // Same guard as recolorColumn: no arbitrary hex reaches the UI.
+    expect(columnTint("#ff0000", 0.18)).toBe("transparent");
+    expect(columnTint(stageColor("prep"), 0.18)).toBe("transparent");
+  });
+});
+
+describe("pipelineEmptyState", () => {
+  it("sends an empty board to its own screen, not the library's", () => {
+    // The reported bug: ten songs in the library, all on the other
+    // pipeline, and this one said "link a folder" with no columns at all.
+    expect(pipelineEmptyState({ total: 0, libraryTotal: 10, query: "" })).toBe("board");
+  });
+
+  it("keeps the library screen when there is genuinely nothing anywhere", () => {
+    expect(pipelineEmptyState({ total: 0, libraryTotal: 0, query: "" })).toBe("library");
+  });
+
+  it("says nothing when the pipeline has songs", () => {
+    expect(pipelineEmptyState({ total: 3, libraryTotal: 10, query: "" })).toBe(null);
+  });
+
+  it("leaves a search with no hits to the views", () => {
+    // Not an empty pipeline — an empty result. Replacing it with
+    // "move songs here" would be a lie about why the board looks bare.
+    expect(pipelineEmptyState({ total: 4, libraryTotal: 10, query: "zzz" })).toBe(null);
+    expect(pipelineEmptyState({ total: 0, libraryTotal: 10, query: "  " })).toBe("board");
+  });
+
+  it("treats a source without a library count as the whole library", () => {
+    // The crew board: its songs ARE everything it knows about.
+    expect(pipelineEmptyState({ total: 0, query: "" })).toBe("library");
   });
 });
