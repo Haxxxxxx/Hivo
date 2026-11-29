@@ -28,6 +28,9 @@ export interface PipelineItem {
   tags: string[];
   /** A crewmate moved it while your move was waiting. */
   conflict?: boolean;
+  /** The crew moved this song to another stage and you haven't followed:
+   * the stage they put it in. The card stays where you filed it. */
+  crewMoved?: SongStatus | null;
   /** The card's own colour, if the user gave it one. */
   color?: string;
   /** The board card's body (under the title). */

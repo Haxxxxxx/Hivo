@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { useCollapsed } from "../../store/usePipelineView";
 import { formatRelative } from "../../lib/format";
 import { formatBpm } from "../../lib/songs";
-import { AddColumn, beforeKeyFor, CardColor, CardTitle, ColumnHeader, ConflictDot, DropLine, MoveMenu, SourceError, startSongDrag, T_PIPELINE, usePipelineDrop } from "./shared";
+import { AddColumn, beforeKeyFor, CardColor, CardTitle, ColumnHeader, ConflictDot, CrewMovedMark, DropLine, MoveMenu, SourceError, startSongDrag, T_PIPELINE, usePipelineDrop } from "./shared";
 import { columnTint } from "../../lib/pipeline";
 import { useSource } from "./source";
 import { tr } from "../../i18n";
@@ -70,6 +70,7 @@ export function PipelineList() {
                         <span className="flex min-w-0 items-center gap-1.5">
                           <CardTitle item={item} />
                           <ConflictDot on={item.conflict} />
+                          <CrewMovedMark stage={item.crewMoved} />
                           <CardColor item={item} />
                           <MoveMenu item={item} />
                         </span>

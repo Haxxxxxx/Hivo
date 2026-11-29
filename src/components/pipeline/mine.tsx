@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useAppStore } from "../../store/useAppStore";
 import { usePipelineView } from "../../store/usePipelineView";
-import { boardOfSong, canRemoveColumn, filterSongs, groupSongs, resolveBoards, resolvePipeline } from "../../lib/pipeline";
+import { boardOfSong, canRemoveColumn, crewMovedAway, filterSongs, groupSongs, resolveBoards, resolvePipeline } from "../../lib/pipeline";
 import { formatRelative } from "../../lib/format";
 import { albumsOf, formatBpm, lastSaveMs } from "../../lib/songs";
 import type { ProjectInfo, Workspace } from "../../types";
@@ -90,7 +90,12 @@ export function useMineSource(): PipelineSource {
       shown: shown.length,
       libraryTotal: songs.length,
       editable: true,
-      groups: groupSongs(shown, workspace, cfg).map((g) => ({ column: g.column, items: g.songs.map(item) })),
+      groups: groupSongs(shown, workspace, cfg).map((g) => ({
+        column: g.column,
+        // crewMovedAway needs the column the card actually sits in, which the
+        // item builder doesn't see.
+        items: g.songs.map((s) => ({ ...item(s), crewMoved: crewMovedAway(workspace.songs[s.path], g.column) })),
+      })),
       boards: {
         active,
         list: boards.map((b) => ({

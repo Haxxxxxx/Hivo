@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { useCollapsed, usePipelineView } from "../../store/usePipelineView";
 import { columnColor, pipelineEmptyState } from "../../lib/pipeline";
 import { StatusDot } from "../ui";
-import { AddColumn, beforeKeyFor, CardColor, CardTitle, ColumnHeader, ConflictDot, DropLine, MoveMenu, SourceError, startSongDrag, T_PIPELINE, usePipelineDrop } from "./shared";
+import { AddColumn, beforeKeyFor, CardColor, CardTitle, ColumnHeader, ConflictDot, CrewMovedMark, DropLine, MoveMenu, SourceError, startSongDrag, T_PIPELINE, usePipelineDrop } from "./shared";
 import { useSource } from "./source";
 import { columnTint } from "../../lib/pipeline";
 import { tr } from "../../i18n";
@@ -117,6 +117,7 @@ export function PipelineBoard() {
                             <div className="flex items-center gap-1.5">
                               <CardTitle item={item} className="text-sm" />
                               <ConflictDot on={item.conflict} />
+                              <CrewMovedMark stage={item.crewMoved} />
                               <span className="ml-auto" />
                               <CardColor item={item} />
                               <MoveMenu item={item} />
