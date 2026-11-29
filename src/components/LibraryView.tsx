@@ -44,6 +44,9 @@ import {
   missingPlugins,
   missingSamples,
   songLabel,
+  tagsInUse,
+  tagsOnAny,
+  withTag,
 } from "../lib/songs";
 import { resolveBoards } from "../lib/pipeline";
 import { duplicateGroups } from "../lib/duplicates";
@@ -73,6 +76,7 @@ const T = dict(
     all: "All",
     selected: (n: number) => `${n} selected`,
     setStatus: "Set status",
+    tags: "Tags",
     pipeline: "Pipeline",
     addToRelease: "Add to release",
     crew: "Crew",
@@ -151,6 +155,7 @@ const T = dict(
     all: "Tous",
     selected: (n: number) => `${n} sélectionné${plural(n, "", "s")}`,
     setStatus: "Changer l'étape",
+    tags: "Tags",
     pipeline: "Pipeline",
     addToRelease: "Ajouter à une sortie",
     crew: "Crew",
@@ -388,6 +393,15 @@ export function LibraryView() {
   // can hide some, and they must not be changed (or rendered) unseen.
   const selectedPaths = useMemo(() => filtered.filter((p) => selected.has(p.path)).map((p) => p.path), [filtered, selected]);
   const hiddenSelected = selected.size - selectedPaths.length;
+  // Every tag in the workspace can be added; only tags actually present on
+  // the selection can be removed, so the menu never offers a no-op.
+  const tagOptions = useMemo(
+    () => [
+      ...tagsInUse(workspace.songs).map((tag) => ({ value: `add:${tag}`, label: `+ ${tag}` })),
+      ...tagsOnAny(workspace.songs, selectedPaths).map((tag) => ({ value: `del:${tag}`, label: `\u2212 ${tag}` })),
+    ],
+    [workspace.songs, selectedPaths],
+  );
   const boards = useMemo(() => resolveBoards(workspace).boards, [workspace]);
   const unreachable = useAppStore((s) => s.unreachable);
   const skippedLinks = useAppStore((s) => s.skippedLinks);
@@ -529,6 +543,25 @@ export function LibraryView() {
             options={[{ value: "", label: UNSORTED.label }, ...STATUSES.map((s) => ({ value: s.id, label: s.label }))]}
             onPick={(v) => setStatus(selectedPaths, (v || undefined) as SongStatus | undefined)}
           />
+          {/* Tags were only editable one song at a time, in the drawer.
+              `+` adds to every selected song, `−` removes it from the ones
+              that carry it. withTag() returns null when a song needs no
+              change, so a bulk edit never rewrites metadata it didn't touch. */}
+          {tagOptions.length > 0 && (
+            <BulkSelect
+              label={t.tags}
+              options={tagOptions}
+              onPick={(v) => {
+                const add = v.startsWith("add:");
+                const tag = v.slice(4);
+                if (!tag) return;
+                for (const path of selectedPaths) {
+                  const next = withTag(workspace.songs[path]?.tags, tag, add);
+                  if (next) updateSong(path, { tags: next });
+                }
+              }}
+            />
+          )}
           {/* Only with somewhere to move to. This is how a new pipeline gets
               filled: making one and then moving songs in one at a time
               would be nobody's idea of a good evening. */}
