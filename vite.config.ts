@@ -11,7 +11,11 @@ export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
 
   // mobile/ is a separate Expo app with its own deps and tests (npm test there).
-  test: { exclude: ["**/node_modules/**", "**/dist/**", "mobile/**"] },
+  // `.claude/**` keeps a worktree left inside the repo out of the run: its
+  // `mobile/` tests don't match the bare `mobile/**` pattern, so a stale
+  // worktree made `npm test` fail with dozens of errors from code that
+  // isn't even on this branch.
+  test: { exclude: ["**/node_modules/**", "**/dist/**", "mobile/**", "**/.claude/**"] },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

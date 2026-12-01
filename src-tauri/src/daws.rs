@@ -101,13 +101,23 @@ impl Daw {
     }
 
     /// Where finished mixdowns usually land, besides next to the project.
+    ///
+    /// FL Studio, Ableton and REAPER export beside the project by default, so
+    /// they used to get nothing here — but people make a folder for their
+    /// mixdowns, and FL has one of its own: `Rendered` is already in
+    /// `actions.rs`'s list of FL's own folders, so the app knew about a folder
+    /// it then refused to look in. A song with a mixdown on disk showed as
+    /// having none, and the mixdown light stayed wrong. Nothing is taken on
+    /// the folder name alone: a file in one of these still has to be named
+    /// after the song, or be the only project of that DAW in the folder.
     pub fn render_dirs(self) -> &'static [&'static str] {
         match self {
-            Daw::StudioOne => &["Mixdown", "Bounces"],
-            Daw::ProTools => &["Bounced Files"],
-            Daw::Cubase => &["Mixdown"],
-            Daw::Bitwig => &["bounce"],
-            _ => &[],
+            Daw::StudioOne => &["Mixdown", "Bounces", "Rendered", "Renders"],
+            Daw::ProTools => &["Bounced Files", "Rendered", "Renders"],
+            Daw::Cubase => &["Mixdown", "Rendered", "Renders"],
+            Daw::Bitwig => &["bounce", "Rendered", "Renders"],
+            Daw::FlStudio | Daw::Ableton | Daw::Reaper => &["Rendered", "Renders", "Mixdown", "Mixdowns", "Bounces"],
+            Daw::Bandlab => &[],
         }
     }
 
@@ -134,9 +144,19 @@ fn dirs_below(path: &Path, root: &Path) -> Vec<String> {
 }
 
 /// A project-extension file that's really a backup or an older saved version.
+///
+/// Only the TWO folders above the file count, the same window `is_backup_file`
+/// uses and as far up as `scan_with` ever attaches a backup to its project.
+/// Every folder between the linked root and the file used to be read, so one
+/// archive tier called `Backup` (or `Backups`, `History`, `Auto Saves`…)
+/// anywhere in the tree turned every song below it into a backup of nothing:
+/// taken out of the song list, attached to no project because its owner was
+/// far out of reach, and dropped without a word. A song disappearing from the
+/// library is the worst thing this file can do, so the rule is now: never
+/// call something a backup that could never be attached to anything.
 pub fn is_backup_project(path: &Path, root: &Path, daw: Daw) -> bool {
     let dirs = dirs_below(path, root);
-    dirs.iter().any(|d| daw.is_backup_dir(d)) || has_backup_stem(path, daw)
+    dirs.iter().rev().take(2).any(|d| daw.is_backup_dir(d)) || has_backup_stem(path, daw)
 }
 
 /// Whether the scanner could list this file as a project's backup, without

@@ -479,7 +479,7 @@ impl Resolver {
     fn files_in_song_folder(&mut self, folder: &Path) -> &HashMap<String, PathBuf> {
         self.folder_files.entry(folder.to_path_buf()).or_insert_with(|| {
             WalkDir::new(folder)
-                .max_depth(3)
+                .max_depth(crate::scanner::SONG_FOLDER_DEPTH)
                 .into_iter()
                 .filter_map(|e| e.ok())
                 .filter(|e| e.file_type().is_file())

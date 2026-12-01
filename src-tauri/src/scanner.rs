@@ -141,10 +141,14 @@ fn index_exports(output_folder: Option<&str>) -> HashMap<String, Vec<FileEntry>>
     let Some(dir) = output_folder else { return index };
     // Launch kits hold copies of masters, not new mixdowns: indexing them
     // would make a kit's own copy the song's "latest render".
+    // Three levels missed a folder per song (`Exports/2026/Trap/Envy/Envy.wav`),
+    // which is how plenty of people file their mixdowns. The Launch Kits skip
+    // is no longer pinned to the top level either: the deeper walk can now
+    // reach a kits folder that isn't a direct child of the export folder.
     let walker = WalkDir::new(dir)
-        .max_depth(3)
+        .max_depth(6)
         .into_iter()
-        .filter_entry(|e| !(e.depth() == 1 && e.file_type().is_dir() && e.file_name() == LAUNCH_KITS_DIR));
+        .filter_entry(|e| !(e.depth() > 0 && e.file_type().is_dir() && e.file_name() == LAUNCH_KITS_DIR));
     for entry in walker.filter_map(|e| e.ok()) {
         let path = entry.path();
         if entry.file_type().is_file() && has_ext(path, AUDIO_EXTS) {
@@ -234,6 +238,10 @@ fn is_stems_dir(name: &str) -> bool {
 /// Folder names that hold templates in the DAWs Hivo reads (FL "Templates",
 /// REAPER "ProjectTemplates", Cubase "Project Templates", Pro Tools
 /// "Session Templates"). Whole folder names only: "Love Template" is a song.
+/// How far inside a song's own folder its samples, takes and stems are looked
+/// for. Shared with `resolve.rs`'s walk of the same folder.
+pub(crate) const SONG_FOLDER_DEPTH: usize = 5;
+
 const TEMPLATE_DIRS: &[&str] = &["templates", "template", "project templates", "projecttemplates", "session templates"];
 
 /// One folder's entries, collected by the walk from its own file types (no
@@ -283,12 +291,16 @@ impl Listing {
     /// looks for a moved sample.
     fn song_folder_files(&self, dir: &Path) -> Vec<&PathBuf> {
         let mut out: Vec<&PathBuf> = Vec::new();
+        // Five levels, not three: a sample at `Envy/Samples/Vox/Takes/x.wav`
+        // is four down, and stopping short reported it MISSING while it sat
+        // right there in the song's own folder. This reads the listing the
+        // walk already built, so the extra levels cost nothing on disk.
         let mut level: Vec<&Path> = vec![dir];
-        for depth in 0..3 {
+        for depth in 0..SONG_FOLDER_DEPTH {
             let mut next = Vec::new();
             for d in level {
                 out.extend(self.files(d));
-                if depth < 2 {
+                if depth < SONG_FOLDER_DEPTH - 1 {
                     next.extend(self.subdirs(d).iter().map(PathBuf::as_path));
                 }
             }
@@ -427,6 +439,46 @@ fn link_kind(path: &Path, file_type: fs::FileType) -> Option<bool> {
     }
 }
 
+/// One of Ableton's own library folders, which hold presets and demo sets
+/// rather than songs: skipped so a scan doesn't walk thousands of files.
+///
+/// Only where Ableton actually keeps them — inside the linked folder when
+/// that folder is Ableton's, or inside an `Ableton…` folder deeper down. The
+/// name on its own used to be enough at ANY depth, so anyone with
+/// `Music/User Library/Beats/` lost every song underneath it without a word:
+/// `User Library` is an ordinary name for a folder of your own, and Hivo is
+/// not entitled to assume it is Ableton's.
+fn is_daw_library_dir(e: &walkdir::DirEntry, ableton_root: bool) -> bool {
+    if e.depth() == 0 || !e.file_type().is_dir() {
+        return false;
+    }
+    if !daws::LIBRARY_DIRS.contains(&e.file_name().to_string_lossy().to_lowercase().as_str()) {
+        return false;
+    }
+    (ableton_root && e.depth() == 1)
+        || e.path().parent().and_then(|d| d.file_name()).is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("ableton"))
+}
+
+/// Whether a linked folder is Ableton's own — `Documents/Ableton`, which
+/// Settings offers for linking because Live saves Sets around it instead of
+/// in a projects folder of its own.
+///
+/// Named after Ableton, or holding at least two of its library folders side
+/// by side: `User Library` next to `Factory Packs` is Ableton's doing, a lone
+/// `User Library` is yours. Read once per linked folder.
+fn is_ableton_root(root: &Path) -> bool {
+    if root.file_name().is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with("ableton")) {
+        return true;
+    }
+    let Ok(entries) = fs::read_dir(root) else { return false };
+    entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| daws::LIBRARY_DIRS.contains(&e.file_name().to_string_lossy().to_lowercase().as_str()))
+        .count()
+        >= 2
+}
+
 /// What the walk collected: every folder's listing, the projects, the
 /// backups (file, DAW, backup-only file type), the `<song>/BandLab` folders
 /// (with their linked root), and the paths seen (lowercased).
@@ -452,9 +504,8 @@ fn walk(folders: &[String]) -> Walked {
             continue;
         }
         // Ableton's library folders hold presets and demo sets, not songs.
-        let mut it = WalkDir::new(root_path).into_iter().filter_entry(|e| {
-            !(e.depth() > 0 && e.file_type().is_dir() && daws::LIBRARY_DIRS.contains(&e.file_name().to_string_lossy().to_lowercase().as_str()))
-        });
+        let ableton_root = is_ableton_root(root_path);
+        let mut it = WalkDir::new(root_path).into_iter().filter_entry(move |e| !is_daw_library_dir(e, ableton_root));
         while let Some(entry) = it.next() {
             let Ok(entry) = entry else { continue };
             let path = entry.path();
@@ -997,11 +1048,15 @@ fn merge_plugin_aliases(projects: &mut [ProjectInfo]) {
 
 /// Under a templates folder (FL "Templates", REAPER "ProjectTemplates",
 /// Pro Tools "Session Templates", Cubase "Project Templates"…).
+///
+/// The two folders above the file only, like `is_backup_project`: reading
+/// every folder down from the linked root meant one `Templates` tier high up
+/// in the tree quietly labelled every song below it a template.
 fn under_template_dir(path: &Path, root: &Path) -> bool {
     let rel = path.strip_prefix(root).unwrap_or(path);
     let mut comps: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().to_lowercase()).collect();
     comps.pop();
-    comps.iter().any(|c| TEMPLATE_DIRS.contains(&c.trim()))
+    comps.iter().rev().take(2).any(|c| TEMPLATE_DIRS.contains(&c.trim()))
 }
 
 /// Audio files among `files` as a stems summary; None if there are none.
@@ -1087,6 +1142,80 @@ pub fn is_listed_backup(path: &Path) -> bool {
 mod tests {
     use super::*;
     use crate::models::SampleStatus;
+
+    /// A real tree, not the flat `Projects/<Song>/` one this scanner was
+    /// written against: a year-and-genre hierarchy, an archive tier the
+    /// user called "Backup", a personal folder called "User Library", a
+    /// "Templates" tier, and mixdowns in FL's own "Rendered" folder.
+    ///
+    /// Every one of these used to lose something without saying so. A
+    /// folder named `Backup`, `User Library` or `Templates` ANYWHERE above
+    /// a song diverted it out of the library or mislabelled it, and FL had
+    /// no render folder at all, so a mixdown sitting right there in
+    /// `Rendered/` did not count and the mixdown light stayed wrong.
+    #[test]
+    fn a_custom_folder_tree_keeps_its_songs_and_their_mixdowns() {
+        let root = std::env::temp_dir().join(format!("flsm-tree-scan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let w = |rel: &str| {
+            let p = root.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b"x").unwrap();
+        };
+        // Four levels down, its mixdown in FL's own Rendered folder.
+        w("2026/Trap/Envy/Envy.flp");
+        w("2026/Trap/Envy/Rendered/Envy.wav");
+        // FL's real backup folder, beside the project: still a backup.
+        w("2026/Trap/Envy/Backup/Envy (autosaved at 16h43).flp");
+        // An archive tier the user happened to call "Backup": songs.
+        w("Backup/2024/Old Fire/Old Fire.flp");
+        // The user's own folder, which is not Ableton's.
+        w("User Library/Beats/Night Run/Night Run.flp");
+        // A "Templates" tier high up doesn't make real songs templates.
+        w("Templates/2025/Rush/Rush.flp");
+
+        let projects = scan(&[root.to_string_lossy().to_string()], None);
+        let _ = fs::remove_dir_all(&root);
+        let mut names: Vec<&str> = projects.iter().map(|p| p.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["Envy", "Night Run", "Old Fire", "Rush"], "every song in the tree is listed");
+
+        let envy = projects.iter().find(|p| p.name == "Envy").unwrap();
+        assert_eq!(envy.renders.len(), 1, "the Rendered/ mixdown counts: {:?}", envy.renders);
+        assert_eq!(envy.backups.len(), 1, "FL's own Backup/ still attaches: {:?}", envy.backups);
+        assert!(projects.iter().all(|p| !p.is_template), "nothing in this tree is a template");
+    }
+
+    /// The folder names that really do mean something to a DAW still do,
+    /// where the DAW actually puts them. Widening the tree must not make
+    /// Hivo walk Ableton's preset library or forget what a template is.
+    #[test]
+    fn a_daws_own_folders_are_still_skipped_where_the_daw_puts_them() {
+        let root = std::env::temp_dir().join(format!("flsm-daw-dirs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let w = |rel: &str| {
+            let p = root.join(rel);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, b"x").unwrap();
+        };
+        // Ableton's library, where Ableton keeps it: not walked.
+        w("Ableton/User Library/Presets/Demo.als");
+        // A template directly inside a Templates folder: a template.
+        w("Templates/Trap starter.flp");
+        // A plain song, so a scan that found nothing can't pass this test.
+        w("Envy/Envy.flp");
+
+        let projects = scan(&[root.to_string_lossy().to_string()], None);
+        let _ = fs::remove_dir_all(&root);
+        let names: Vec<&str> = projects.iter().map(|p| p.name.as_str()).collect();
+        assert!(!names.contains(&"Demo"), "Ableton's own library is skipped: {names:?}");
+        let tmpl = projects
+            .iter()
+            .find(|p| p.name == "Trap starter")
+            .expect("a template is still listed, and marked");
+        assert!(tmpl.is_template);
+        assert!(projects.iter().any(|p| p.name == "Envy"), "{names:?}");
+    }
 
     #[test]
     fn a_bandlab_folder_without_a_project_is_a_sketch() {
