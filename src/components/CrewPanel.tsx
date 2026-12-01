@@ -6,7 +6,7 @@ import { useAppStore } from "../store/useAppStore";
 import { formatRelative } from "../lib/format";
 import { canMoveShare, myServerShares, nameOf, orphanedShares, pushLimitNote, releaseSharedHere, shareElsewhere, sharedHere, sharedTitle, shareLimitNote, syncNote, unsharedTracks } from "../lib/crewSync";
 import { StatusDot } from "./ui";
-import { btn, btnPrimary, ConfirmButton, input } from "../ui";
+import { btn, btnPrimary, btnQuiet, ConfirmButton, Modal, input } from "../ui";
 import { crewText, inviteMessage } from "../lib/crewMessages";
 import { cleanCode, isCodeComplete } from "../lib/signInCode";
 import { dict, locale, plural, tr } from "../i18n";
@@ -795,24 +795,47 @@ export function LeaveCrewButton({ className = "hover:text-cream" }: { className?
   const crew = useCrewStore();
   const active = useActiveCrew();
   const { run } = useAction();
+  // Before the early return: hooks can't sit behind a condition.
+  const [asking, setAsking] = useState(false);
   if (!active) return null;
   const t = tr(T);
+  const others = crew.members.filter((m) => m.user_id !== crew.userId);
+  const note =
+    active.role === "owner" && others.length
+      ? t.becomesOwner(others[0].display_name)
+      : !others.length
+        ? t.lastMember
+        : "";
+  // This was the app's only `window.confirm`: an OS dialog, in the system
+  // font, on top of a themed window. The message matters too much to lose —
+  // it says who inherits the crew, or that you are the last one in it — so it
+  // moves into the app's own `Modal` rather than a two-click arm, which has
+  // nowhere to put a sentence.
   return (
-    <button
-      onClick={() => {
-        const others = crew.members.filter((m) => m.user_id !== crew.userId);
-        const note =
-          active.role === "owner" && others.length
-            ? t.becomesOwner(others[0].display_name)
-            : !others.length
-              ? t.lastMember
-              : "";
-        if (window.confirm(t.leaveConfirm(active.name, note))) void run(crew.leaveCrew);
-      }}
-      className={className}
-    >
-      {t.leaveCrew}
-    </button>
+    <>
+      <button onClick={() => setAsking(true)} className={className}>
+        {t.leaveCrew}
+      </button>
+      {asking && (
+        <Modal title={t.leaveCrew} onClose={() => setAsking(false)}>
+          <p className="text-sm text-body">{t.leaveConfirm(active.name, note)}</p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button className={btnQuiet} onClick={() => setAsking(false)}>
+              {t.cancel}
+            </button>
+            <button
+              className={btnPrimary}
+              onClick={() => {
+                setAsking(false);
+                void run(crew.leaveCrew);
+              }}
+            >
+              {t.leaveCrew}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 

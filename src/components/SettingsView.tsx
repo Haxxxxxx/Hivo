@@ -13,11 +13,17 @@ import { aiDisclosure } from "../lib/ai";
 import { converterTemplateFor } from "../lib/converters";
 import type { CaptionLang, PluginFolder, RenderFormat, SpotifyStatus, YoutubeStatus } from "../types";
 import { dict, tr } from "../i18n";
-import { StatusDot, btn, btnPrimary, input } from "../ui";
+import { ConfirmButton, StatusDot, btn, btnPrimary, input } from "../ui";
 import { errorText, errorTextOr } from "../lib/errors";
 
 // A stable empty list: a fresh [] in a store selector re-renders forever.
 const NO_FOLDERS: string[] = [];
+
+// Unlinking a folder is the one destructive thing on this screen, and the
+// Library already asks before doing it (`LibraryView`'s `ConfirmButton`).
+// Settings did it on a single click of an unlabelled bin icon — the same
+// action, two different safety standards, one click apart.
+const C = dict({ unlink: "Unlink it" }, { unlink: "D\u00e9lier" });
 
 const T = dict(
   {
@@ -365,13 +371,17 @@ export function SettingsView() {
                 className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body"
               >
                 <FolderName folder={folder} unreachable={unreachable.has(folder)} />
-                <button
-                  onClick={() => handleRemoveFolder(folder)}
-                  aria-label={t.removeFolder(folder)}
-                  className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-red-300"
-                >
-                  <Trash2 size={14} />
-                </button>
+                <ConfirmButton
+                  label={
+                    <>
+                      <Trash2 size={14} />
+                      <span className="sr-only">{t.removeFolder(folder)}</span>
+                    </>
+                  }
+                  confirmLabel={tr(C).unlink}
+                  onConfirm={() => void handleRemoveFolder(folder)}
+                  className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-missing"
+                />
               </div>
             ))}
             <button
@@ -821,6 +831,7 @@ const T_YT = dict(
       "Shows YouTube results inside the Digger. The free quota is about 100 searches a day (repeat searches are remembered for a few hours). In the",
     link: "Google Cloud console",
     steps: ", turn on YouTube Data API v3, then create an API key under Credentials. Without a key, the Digger still opens YouTube searches in your browser.",
+    checking: "Checking…",
     off: "No key: searches open in your browser.",
     env: "Using YOUTUBE_API_KEY from the environment.",
     on: "Key saved. Results show inside the Digger.",
@@ -840,6 +851,7 @@ const T_YT = dict(
       "Affiche les résultats YouTube dans le Digger. Le quota gratuit permet environ 100 recherches par jour (une même recherche est gardée en mémoire quelques heures). Dans la",
     link: "console Google Cloud",
     steps: ", active YouTube Data API v3, puis crée une clé API dans Credentials. Sans clé, le Digger ouvre quand même les recherches YouTube dans ton navigateur.",
+    checking: "Vérification…",
     off: "Pas de clé : les recherches s'ouvrent dans ton navigateur.",
     env: "Utilise YOUTUBE_API_KEY de l'environnement.",
     on: "Clé enregistrée. Les résultats s'affichent dans le Digger.",
@@ -884,7 +896,7 @@ function YoutubeSettings() {
     }
   }
 
-  const line = !status?.configured ? t.off : status.source === "env" ? t.env : t.on;
+  const line = status === null ? t.checking : !status.configured ? t.off : status.source === "env" ? t.env : t.on;
 
   return (
     <section id="youtube">
@@ -929,6 +941,7 @@ const T_SPOTIFY = dict(
     intro: "Lets \"Look up profiles\" on a person search Spotify directly (small artists are there long before MusicBrainz) and fetch the artist picture; followers and popularity come too when Spotify shares them with your app (newer apps in development mode don't get them). Without credentials, the Spotify artist ID still comes from MusicBrainz when it has the link. In the",
     link: "Spotify developer dashboard",
     steps: ", create an app (any name, redirect URI unused) and copy its Client ID and Client secret.",
+    checking: "Checking…",
     off: "No credentials: MusicBrainz only.",
     env: "Using SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET from the environment.",
     on: "Credentials saved. Lookups search Spotify too.",
@@ -947,6 +960,7 @@ const T_SPOTIFY = dict(
     intro: "Permet à « Chercher les profils » sur une personne de chercher directement sur Spotify (les petits artistes y sont bien avant MusicBrainz) et de récupérer la photo d'artiste ; abonnés et popularité viennent aussi quand Spotify les partage avec ton appli (les applis récentes en mode développement ne les ont pas). Sans identifiants, l'ID artiste Spotify vient quand même de MusicBrainz quand il a le lien. Dans le",
     link: "tableau de bord développeur Spotify",
     steps: ", crée une appli (n'importe quel nom, l'URI de redirection ne sert pas) et copie son Client ID et son Client secret.",
+    checking: "Vérification…",
     off: "Pas d'identifiants : MusicBrainz seulement.",
     env: "Utilise SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET de l'environnement.",
     on: "Identifiants enregistrés. Les recherches passent aussi par Spotify.",
@@ -993,7 +1007,7 @@ function SpotifySettings() {
     }
   }
 
-  const line = !status?.configured ? t.off : status.source === "env" ? t.env : t.on;
+  const line = status === null ? t.checking : !status.configured ? t.off : status.source === "env" ? t.env : t.on;
 
   return (
     <section id="spotify">
@@ -1192,9 +1206,17 @@ function BeatFoldersSection() {
         {folders.map((folder) => (
           <div key={folder} className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body">
             <FolderName folder={folder} unreachable={unreachable.has(folder)} />
-            <button onClick={() => run(remove(folder))} aria-label={t.remove(folder)} className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-red-300">
-              <Trash2 size={14} />
-            </button>
+            <ConfirmButton
+              label={
+                <>
+                  <Trash2 size={14} />
+                  <span className="sr-only">{t.remove(folder)}</span>
+                </>
+              }
+              confirmLabel={tr(C).unlink}
+              onConfirm={() => run(remove(folder))}
+              className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-missing"
+            />
           </div>
         ))}
         <button
@@ -1276,13 +1298,17 @@ function PluginFoldersSection() {
               {row.auto ? ` · ${t.auto}` : ""}
             </span>
             {!row.auto && (
-              <button
-                onClick={() => run(remove(row.path))}
-                aria-label={t.remove(row.path)}
-                className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-red-300"
-              >
-                <Trash2 size={14} />
-              </button>
+              <ConfirmButton
+                label={
+                  <>
+                    <Trash2 size={14} />
+                    <span className="sr-only">{t.remove(row.path)}</span>
+                  </>
+                }
+                confirmLabel={tr(C).unlink}
+                onConfirm={() => run(remove(row.path))}
+                className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-missing"
+              />
             )}
           </div>
         ))}
@@ -1337,9 +1363,17 @@ function SampleFoldersSection() {
         {folders.map((folder) => (
           <div key={folder} className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body">
             <FolderName folder={folder} unreachable={unreachable.has(folder)} />
-            <button onClick={() => run(remove(folder))} aria-label={t.remove(folder)} className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-red-300">
-              <Trash2 size={14} />
-            </button>
+            <ConfirmButton
+              label={
+                <>
+                  <Trash2 size={14} />
+                  <span className="sr-only">{t.remove(folder)}</span>
+                </>
+              }
+              confirmLabel={tr(C).unlink}
+              onConfirm={() => run(remove(folder))}
+              className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-missing"
+            />
           </div>
         ))}
         <button
