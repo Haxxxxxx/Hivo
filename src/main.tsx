@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SessionWindow } from "./components/SessionWindow";
 import "./index.css";
 import { installDropGuard } from "./lib/dropGuard";
@@ -15,5 +16,7 @@ installDropGuard();
 const isSession = isTauri() && getCurrentWebviewWindow().label === "session";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{isSession ? <SessionWindow /> : <App />}</React.StrictMode>,
+  <React.StrictMode>
+    <ErrorBoundary>{isSession ? <SessionWindow /> : <App />}</ErrorBoundary>
+  </React.StrictMode>,
 );

@@ -30,7 +30,7 @@ import { flushWorkspace, useAppStore } from "./store/useAppStore";
 import { startPhoneSyncBridge } from "./store/phoneSyncBridge";
 import { startSessionBridge } from "./store/sessionBridge";
 import { useCrewStore, useInCrew } from "./store/useCrewStore";
-import { ConfirmButton, StatusDot, btnPrimary, btnQuiet } from "./ui";
+import { ConfirmButton, StatusDot, Wordmark, btnPrimary, btnQuiet, engrave } from "./ui";
 import { RemovedNotice } from "./components/CrewPanel";
 import { detailBehind, errorReason } from "./lib/errors";
 
@@ -48,7 +48,7 @@ const T = dict(
     ok: "OK",
     moved: (file: string) => `moved (${file})`,
     more: (n: number) => `+${n} more`,
-    loading: "Loading...",
+    loading: "Loading\u2026",
     browserBefore: "This is the app's UI in a browser tab, so nothing can load or save here (no folders, settings or AI key). Run",
     browserAfter: "and use the Hivo window that opens.",
     dismiss: "Dismiss",
@@ -86,7 +86,7 @@ const T = dict(
     ok: "OK",
     moved: (file: string) => `déplacé (${file})`,
     more: (n: number) => `+${n} autres`,
-    loading: "Chargement...",
+    loading: "Chargement\u2026",
     browserBefore:
       "C'est l'interface de l'app dans un onglet de navigateur, donc rien ne peut se charger ni s'enregistrer ici (pas de dossiers, de réglages ni de clé IA). Lance",
     browserAfter: "et utilise la fenêtre Hivo qui s'ouvre.",
@@ -399,9 +399,15 @@ export default function App() {
   }, []);
 
   if (!settingsLoaded) {
+    // The most-repeated first impression in the app. It used to be the word
+    // "Loading..." in grey on black, which reads as an unstyled dev build.
     return (
-      <div className="flex h-screen items-center justify-center bg-chassis text-sm text-engrave">
-        {tr(T).loading}
+      <div className="flex h-screen flex-col items-center justify-center gap-4 bg-chassis">
+        <Wordmark size={44} />
+        <div className="flex items-center gap-2">
+          <StatusDot color="var(--color-hot)" size={6} label={tr(T).loading} />
+          <span className={engrave}>{tr(T).loading}</span>
+        </div>
       </div>
     );
   }

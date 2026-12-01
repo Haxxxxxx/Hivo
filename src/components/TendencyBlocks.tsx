@@ -27,9 +27,8 @@ import {
   type Chronotype,
 } from "../lib/tendencies";
 import { statusInfo } from "../lib/songs";
-import { dict, locale, tr } from "../i18n";
+import { dict, locale, plural, tr } from "../i18n";
 
-const s = (n: number) => (n === 1 ? "" : "s");
 const hh = (h: number) => `${String(h % 24).padStart(2, "0")}:00`;
 /** The cream ramp of the activity heatmap, as opacities over the raised surface. */
 const HEAT_STEPS = [0, 0.25, 0.5, 0.75, 1];
@@ -53,10 +52,10 @@ const T = dict(
     minor: "minor",
     major: "major",
     scanFew: "Scan a few songs to see your tendencies.",
-    tempos: (n: number) => `Tempos · ${n} song${s(n)}`,
+    tempos: (n: number) => `Tempos · ${n} song${plural(n, "", "s")}`,
     keys: "Keys",
     noKeys: "No keys set yet — set one in a song's panel.",
-    songsN: (n: number) => `${n} song${s(n)}`,
+    songsN: (n: number) => `${n} song${plural(n, "", "s")}`,
     // Working hours
     weekdays: "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
     mostSaves: (days: string, hours: string) => `Most saves: ${days}, ${hours}`,
@@ -64,7 +63,7 @@ const T = dict(
     chronotype: (c: Chronotype) => ({ nightOwl: "Night owl", earlyBird: "Early bird", officeHours: "Office hours" })[c],
     profile: "Profile",
     savesYear: "Saves, 12 months",
-    saves: (n: number) => `${n} save${s(n)}`,
+    saves: (n: number) => `${n} save${plural(n, "", "s")}`,
     noSaves: "No saves in the last 12 months.",
     less: "Less",
     more: "More",
@@ -105,8 +104,8 @@ const T = dict(
         ? `Collecting: Hivo has logged stage moves since ${since}. This fills in once songs have moved on from a stage.`
         : "Collecting: this fills in as songs move from one stage to the next.",
     stallsIn: (stage: string) => `Songs stay longest in ${stage}`,
-    daysMedian: (n: number) => `${n} day${s(n)}`,
-    stays: (n: number) => `${n} stay${s(n)}`,
+    daysMedian: (n: number) => `${n} day${plural(n, "", "s")}`,
+    stays: (n: number) => `${n} stay${plural(n, "", "s")}`,
     nothingLong: "Nothing's running long: every song is within its stage's usual time.",
     longFor: (days: number, stage: string, usual: number) => `${days} days in ${stage} · usually ${usual}`,
     // File-date blocks
@@ -129,17 +128,17 @@ const T = dict(
     minor: "mineur",
     major: "majeur",
     scanFew: "Scanne quelques sons pour voir tes tendances.",
-    tempos: (n: number) => `Tempos · ${n} son${s(n)}`,
+    tempos: (n: number) => `Tempos · ${n} son${plural(n, "", "s")}`,
     keys: "Tonalités",
     noKeys: "Pas encore de tonalité — note-la dans le panneau d'un son.",
-    songsN: (n: number) => `${n} son${s(n)}`,
+    songsN: (n: number) => `${n} son${plural(n, "", "s")}`,
     weekdays: "Lun,Mar,Mer,Jeu,Ven,Sam,Dim",
     mostSaves: (days: string, hours: string) => `Le plus de sauvegardes : ${days}, ${hours}`,
     hourRange: (from: number) => `${hh(from)}–${hh(from + HOUR_WINDOW)}`,
     chronotype: (c: Chronotype) => ({ nightOwl: "Oiseau de nuit", earlyBird: "Lève-tôt", officeHours: "Heures de bureau" })[c],
     profile: "Profil",
     savesYear: "Sauvegardes, 12 mois",
-    saves: (n: number) => `${n} sauvegarde${s(n)}`,
+    saves: (n: number) => `${n} sauvegarde${plural(n, "", "s")}`,
     noSaves: "Aucune sauvegarde ces 12 derniers mois.",
     less: "Moins",
     more: "Plus",
@@ -163,8 +162,8 @@ const T = dict(
     median: "médiane",
     noMix: "Pas encore de mixdown",
     startsTitle: "Sons démarrés par mois, 12 derniers mois · le chiffre au-dessus d'une barre = finis depuis",
-    started: (n: number) => `${n} démarré${s(n)}`,
-    finished: (n: number) => `${n} fini${s(n)}`,
+    started: (n: number) => `${n} démarré${plural(n, "", "s")}`,
+    finished: (n: number) => `${n} fini${plural(n, "", "s")}`,
     perMonthMax: (n: number) => `max ${n}`,
     noStarts: "Aucun son démarré ces 12 derniers mois.",
     daysIn: (stage: string) => `Jours en ${stage}`,

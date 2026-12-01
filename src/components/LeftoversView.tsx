@@ -24,6 +24,7 @@ const T = dict(
     count: (n: number) => `${n} folder${plural(n, "", "s")}`,
     files: (n: number) => `${n} file${plural(n, "", "s")}`,
     remove: "Delete folder",
+    confirm: "Move it to the Trash",
     reveal: "Show in folder",
   },
   {
@@ -35,6 +36,7 @@ const T = dict(
     count: (n: number) => `${n} dossier${plural(n, "", "s")}`,
     files: (n: number) => `${n} fichier${plural(n, "", "s")}`,
     remove: "Supprimer le dossier",
+    confirm: "Mettre \u00e0 la corbeille",
     reveal: "Afficher dans le dossier",
   },
 );
@@ -107,7 +109,7 @@ export function LeftoversView() {
                 </button>
                 <ConfirmButton
                   label={t.remove}
-                  confirmLabel={t.remove}
+                  confirmLabel={t.confirm}
                   onConfirm={async () => {
                     try {
                       await deleteSongFolders([r.path]);

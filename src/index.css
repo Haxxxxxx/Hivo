@@ -60,6 +60,17 @@ body {
   }
 }
 
+/* A visible keyboard focus, on everything that takes one.
+   The fields set `focus:outline-none` and replace the browser ring with a hot
+   border; nothing ever replaced it on buttons, so tabbing through the app
+   showed no ring at all. `:where()` keeps this at zero specificity, so any
+   component that wants its own focus treatment still wins. */
+:where(button, [role="button"], a[href], select, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--color-cream);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .kit-attention {
   outline: 2px solid var(--color-hot);
   outline-offset: 6px;
