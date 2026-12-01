@@ -1,20 +1,27 @@
 # Hivo (formerly FL Manager): Roadmap and status
 
-> Status as of **20 November 2026** (v0.8.1 released, on the website and in Google Play Production; next steps in [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)). Hard rules for any work: [GUARDRAILS.md](GUARDRAILS.md). This replaces the original vision document: the vision and principles are kept, and every feature now says where it stands. Written to be read aloud or pasted into a chat.
+> Status as of **1 December 2026** (v0.8.3 released; next steps in [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)). Hard rules for any work: [GUARDRAILS.md](GUARDRAILS.md). This replaces the original vision document: the vision and principles are kept, and every feature now says where it stands. Written to be read aloud or pasted into a chat.
 
 ---
 
 ## 1. Where we are, in one minute
 
 - **What it is.** A desktop app (Mac and Windows) that watches the crew's music project folders and follows every song from the first session to release and promotion, with a web dashboard for the crew and an Android phone app for notes, lyrics, ideas and voice memos.
-- **Releases.** **v0.8.1** is the latest (2026-11-20, a maintenance release: dependency and security updates, plus the phone app's release-build shrinking): Mac universal .dmg, Windows setup .exe and the Android APK from the website, and the Android app on **Google Play (Production since 2026-11-12)**. Installed apps update themselves (signed updates from the Supabase `releases` bucket); website APKs show an update banner; Play installs update through Play. A version tag builds everything on the self-hosted Mac; the release job can also upload the AAB to Play as an internal-testing draft once the service account is set up (`docs/PLAY-CONSOLE.md` §4).
+- **Releases.** **v0.8.3** is the latest (2026-11-29). Two releases shipped after 0.8.1: **0.8.2** (2026-11-26: Windows detection of FL, plugins and project folders outside the defaults; a plugin-folders section in Settings; folders whose projects are nested deeper than four levels; network shares pointed at the mapped drive; linking a DAW folder by hand when detection finds nothing) and **0.8.3** (separate pipelines, per-card colours, deleting a song, the Duplicates and Leftovers screens, tags across a selection, draggable side panels, and a crewmate's move no longer refiling your own board). Installers: Mac universal .dmg, Windows setup .exe and the Android APK from the website, and the Android app on **Google Play (Production since 2026-11-12)**. Installed apps update themselves (signed updates from the Supabase `releases` bucket); website APKs show an update banner; Play installs update through Play. A version tag builds everything on the self-hosted Mac; the release job can also upload the AAB to Play as an internal-testing draft once the service account is set up (`docs/PLAY-CONSOLE.md` §4).
 - **Release cadence:** no release per small fix. Fixes wait on `main` and ship together when a step is done; a patch release only for something that breaks installed apps.
 - **Phases.** Phase 0, 1a, 1b, 1c and 1d are built (checklist in section 7). One human item remains: the crew pitch (in progress, outside the repo).
 - **What's next: [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md).**
   - **Parts A, A2 and B** are done (the mobile companion shipped through 0.7.x).
   - **Part C:** C1 (delete a crew, owner tools on the website), C4 (stage log and the Pace block) and C5 ("In your prods" in Downloads and AIFF) shipped. Left: **C2** (a guided stems export) and **C3** (per-distributor formats, waiting on the list of distributors the crew uses).
   - **Review round 4** (`docs/REVIEW-2026-11.md`): the BREAKS items and the most useful leftovers are fixed; smaller ones are listed there.
-- **On `main`, not released yet:** nothing. 0.8.1 shipped everything that was waiting. **Owner action:** the 0.8.1 AAB still has to be uploaded to Google Play by hand (the workflow only drafts internal-testing uploads).
+- **On `main`, not released yet (2026-12-01):** three fixes to the same assumption — that a library is a flat `Projects/<Song>/` folder.
+  - **#250:** the scan no longer loses songs in a nested tree. A folder named `Backup`, `User Library` or `Templates` ANYWHERE above a song used to take it out of the library without a word; FL, Ableton and REAPER mixdowns in a `Rendered/` folder now count; the export folder is read six levels deep instead of three; samples are looked for five levels inside the song's folder instead of three.
+  - **#251:** the Leftovers screen finds orphaned folders below the first level. It could only ever see direct children of a linked folder, so it found nothing for anyone whose folders are nested — the case it exists for. A security review of the fix caught it offering a LIVE song's vocal takes for deletion when the project sat in a subfolder; that and three more holes are closed, each with a test.
+  - **#252:** `.mcp.json` pins the Supabase MCP server to Hivo's own project.
+- **Owner actions outstanding:**
+  - the 0.8.3 AAB has to be uploaded to Google Play by hand (the workflow only drafts internal-testing uploads);
+  - **`VITE_OPERATOR_NAME`** (and optionally `VITE_OPERATOR_ADDRESS`) and **`VITE_CONTACT_EMAIL`** in Vercel. The privacy policy falls back to "made and run by its developer, an individual", so an unset value looks fine on the page and cannot be checked from the repo. It is a GDPR obligation;
+  - recheck Play's Data safety answers for the phone mini player (an embedded third-party player).
 
 ---
 
@@ -26,13 +33,13 @@
   - web dashboard: Vite on Vercel;
   - phone app: Expo / React Native (Android), syncing with the desktop over the local Wi-Fi only;
   - crew backend: Supabase in the EU (Ireland).
-- **Tests** (as of 2026-11-20, measured on the 0.8.1 tag):
-  - 459 unit tests for the app logic;
-  - 331 Rust tests (scanning, files, audio, AI, Digger, leads, lookups, phone sync);
+- **Tests** (as of 2026-12-01, measured on `main`):
+  - 527 unit tests for the app logic;
+  - 361 Rust tests (scanning, files, audio, AI, Digger, leads, lookups, phone sync);
   - 326 phone app tests (pairing, encryption, sync, notes, build plugins);
   - 227 database tests covering crew rules, privacy, limits, stage versions, crew columns, the releases bucket and the feedback form.
   - Both builds are clean; CI runs all of it on every PR, plus npm and cargo audits.
-- **Pull requests:** 220 merged, none open. The BandLab sketch import draft (#143) was closed: its desktop receiving side shipped in phase B step 4 (0.7.0).
+- **Pull requests:** 239 merged, none open. The BandLab sketch import draft (#143) was closed: its desktop receiving side shipped in phase B step 4 (0.7.0).
 - **Live:**
   - crew website: https://www.hi-vo.fr, with `/download/mac`, `/download/windows`, `/download/android` and the privacy policy (`/en/privacy`, `/fr/privacy`);
   - Google Play: app "Hi-Vo" (`fr.hivo.mobile`) live in **Production** since 2026-11-12; each new version is promoted by hand;
@@ -58,6 +65,10 @@
 - Groups everything that belongs to a song: backups, mixdowns, recorded takes and stems.
 - If you rename or move a project, the song keeps its stage, notes and credits.
 - **Library:** a folder tree on the left (your linked folders and the folders holding several songs) scopes the table, with a breadcrumb. Flags that match what's on disk: "last saved" counts FL's autosaves, the mixdown light compares to that, missing samples are looked up in **Settings → Sample libraries** before being called missing, unreadable projects are flagged.
+- **The folder tree works at any depth:** the scan has never had a depth limit, and since #250 nothing about a folder's NAME removes a song from the library either.
+- **Housekeeping, evidence only:** **Duplicates** groups songs saved several times over the same material (shared distinctive samples, or the same file saved twice) and shows what they share and how they differ — it never says which to keep and deletes nothing. **Leftovers** lists folders whose song is gone but whose takes and mixdowns are still there, and offers to send them to the Recycle Bin.
+- **Delete a song** from the library or its drawer: to the Recycle Bin, never permanently on a drive that has no Recycle Bin, with the folder it leaves behind offered afterwards.
+- **Tags across a selection:** add and remove tags on several songs at once.
 - Sample data mode, to demo the app without real projects.
 - English and French.
 
@@ -72,6 +83,7 @@
 - **FL Studio only:** render a mixdown from the app, and package a project with all its samples into a zip.
 
 **Seeing the whole picture**
+- **Several pipelines**, each with its own columns and colours: tabs switch between them, a card can be dragged from one to another, and hovering a tab mid-drag opens it so the card can be dropped in a chosen column. Each card can be given its own colour and shade, with a legend for what the dots on a card mean.
 - **Pipeline** in three views over one model: board, list and table. Rename, add, remove and reorder columns; each column sits on a stage (Creation, Production, Prep, Release, Promotion), so the crew always sees the stage. Hand-sorted cards, one shared filter; the table sorts on its own without touching the board.
 - **Dashboard:** a customizable bento (reorder, hide, add, resize; two views per block): song counts, studio activity, stalled songs (no save in 21+ days), the next release, who's on what (in a crew), a health check (missing plugins or samples), a Me / Crew switch. Five optional "tendency" blocks (tempo & key, working hours, your sound, collaborators, song shape), personal only.
 - Releases (EPs, albums) with their track lists, and a release calendar with readiness checks.
@@ -141,7 +153,7 @@
 - The phone lists your saved prods, beats and songs, and you write notes and lyrics on any of them, offline. They sync with the desktop over the same Wi-Fi, encrypted with the pairing key; a note changed on both sides keeps both copies to merge by hand.
 - A saved prod's YouTube link plays in a small player docked above its note ("Play here"), so you can write while it plays; "Open in YouTube" hands it to the YouTube app. YouTube's own embed on its privacy-enhanced host, play only, nothing downloaded.
 - Nothing written on the phone goes through Hivo's server.
-- APK on the website with an update banner; Google Play listing in progress. No iOS release for now (tested in the Simulator).
+- APK on the website with an update banner; **live on Google Play in Production since 2026-11-12**. No iOS release for now (tested in the Simulator).
 
 ### In progress (see [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md))
 
