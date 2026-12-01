@@ -607,12 +607,26 @@ fn is_leftover_folder(scope: &crate::scope::Scope, dir: &Path) -> bool {
     if roots.iter().any(|r| *r == real) {
         return false;
     }
-    // The linked folder it sits in, deepest first when roots are nested.
-    // `starts_with` compares whole components, so `/Music/Beats2` is not
-    // inside `/Music/Beats`.
-    let Some(root) = roots.iter().filter(|r| real.starts_with(r)).max_by_key(|r| r.components().count()) else {
+    // The OUTERMOST linked folder it sits in. `starts_with` compares whole
+    // components, so `/Music/Beats2` is not inside `/Music/Beats`.
+    //
+    // Outermost, not nearest: the walk up stops at the root, so the nearest
+    // one checks the fewest ancestors. With nested linked folders — someone
+    // links a song's folder as well as the library around it — the nearest
+    // root can BE the song's folder, and then its `Vocals/` is a direct
+    // child of a root with nothing between them to check. Starting from the
+    // outermost means every folder in between is looked at.
+    let Some(root) = roots.iter().filter(|r| real.starts_with(r)).min_by_key(|r| r.components().count()) else {
         return false;
     };
+    // A linked folder is exempt from the song-folder check above, since a
+    // project sitting loose in it doesn't make a junk folder beside that
+    // project part of the song. But if the root IS a song's own folder —
+    // someone linked one song rather than their library — then everything
+    // inside it belongs to that song.
+    if is_a_song_folder(root) {
+        return false;
+    }
     let name = real.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
     !FL_OWN_FOLDERS.contains(&name.as_str())
         && !name.is_empty()
@@ -642,7 +656,7 @@ fn under_a_song_folder(real: &Path, root: &Path) -> bool {
         if d == root {
             return false;
         }
-        if is_a_song_folder(d) {
+        if is_a_songs_own_folder(d) {
             return true;
         }
         cur = d.parent();
@@ -662,18 +676,74 @@ fn is_a_song_folder(dir: &Path) -> bool {
     for e in entries {
         let Ok(e) = e else { return true };
         let Ok(k) = e.file_type() else { return true };
-        if k.is_symlink() {
-            continue;
+        // A symlink is NOT skipped here, unlike the walk: a project file or
+        // a `BandLab` folder reached through one is still a song living in
+        // this folder, and skipping it made the folder look songless.
+        if e.file_name().eq_ignore_ascii_case(crate::sketch::SKETCH_DIR) {
+            return true;
         }
-        if k.is_dir() {
-            if e.file_name().eq_ignore_ascii_case(crate::sketch::SKETCH_DIR) {
-                return true;
-            }
-        } else if Daw::of_project(&e.path()).is_some() {
+        if !k.is_dir() && Daw::of_project(&e.path()).is_some() {
+            return true;
+        }
+        if k.is_symlink() && Daw::of_project(&e.path()).is_some() {
             return true;
         }
     }
     false
+}
+
+/// Whether a folder BETWEEN a candidate and its linked folder is a song's
+/// own, counting a song whose project sits in a subfolder.
+///
+/// `Envy/Project/Envy.flp` with the takes in `Envy/Vocals/` is how Reaper,
+/// Studio One and plenty of FL users file a song. Reading only the direct
+/// children of `Envy` found no project, so `Envy/Vocals` came through as an
+/// orphan: a live song's vocal takes offered for deletion.
+///
+/// Structurally that layout is IDENTICAL to a category folder holding
+/// songs — `Trap/Envy(live)` beside `Trap/OldJunk` has the same shape — so
+/// nothing about the shape can separate them. The count can: one song below
+/// means this folder IS that song, several means it holds songs.
+///
+/// The cost of being wrong is not symmetrical, so this errs towards "it's a
+/// song". Counting stops at two, so a large tree is cheap, and the price of
+/// the careful answer is only that an orphan sitting beside the LAST
+/// remaining song in a folder is not offered for deletion.
+fn is_a_songs_own_folder(dir: &Path) -> bool {
+    is_a_song_folder(dir) || songs_below(dir, 2) == 1
+}
+
+/// Songs anywhere below `dir`, counted no further than `cap`.
+///
+/// FAILS CLOSED: any unreadable folder or entry answers 1, which makes the
+/// caller treat `dir` as a song's own folder and refuse everything inside.
+fn songs_below(dir: &Path, cap: usize) -> usize {
+    let mut found = 0;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&d) else { return 1 };
+        let is_bandlab = d.file_name().is_some_and(|n| n.eq_ignore_ascii_case(crate::sketch::SKETCH_DIR));
+        for e in entries {
+            let Ok(e) = e else { return 1 };
+            let Ok(k) = e.file_type() else { return 1 };
+            if k.is_symlink() {
+                // Can't be followed safely, and can't be dismissed either.
+                if Daw::of_project(&e.path()).is_some() {
+                    found += 1;
+                }
+                continue;
+            }
+            if k.is_dir() {
+                stack.push(e.path());
+            } else if Daw::of_project(&e.path()).is_some() || (is_bandlab && crate::sketch::is_sketch_audio(&e.path())) {
+                found += 1;
+            }
+            if found >= cap {
+                return found;
+            }
+        }
+    }
+    found
 }
 
 /// Folders left behind by a song that is gone.
@@ -687,15 +757,22 @@ fn is_a_song_folder(dir: &Path) -> bool {
 /// A leftover is a folder directly inside a linked root that holds no
 /// project file anywhere beneath it, holds at least one real file, and is
 /// not one of FL's own folders.
+/// Off the main thread: this reads every folder in the library, and now
+/// walks down instead of listing one level, so on a big library or a
+/// mapped network drive it would otherwise freeze the window.
 #[tauri::command]
-pub fn orphan_folders(app: tauri::AppHandle) -> Result<Vec<KeptFolder>, String> {
+pub async fn orphan_folders(app: tauri::AppHandle) -> Result<Vec<KeptFolder>, String> {
     let scope = crate::scope::Scope::load(&app)?;
-    let mut out = Vec::new();
-    for root in scope.folders() {
-        collect_leftovers(&scope, Path::new(root), 0, &mut out);
-    }
-    out.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(out)
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        for root in scope.folders() {
+            collect_leftovers(&scope, Path::new(root), 0, &mut out);
+        }
+        out.sort_by(|a, b| a.path.cmp(&b.path));
+        out
+    })
+    .await
+    .map_err(|e| app_err("project.leftovers", format!("could not look for leftover folders: {e}")).into())
 }
 
 /// How far down a linked folder leftovers are looked for. A tree like
@@ -817,11 +894,22 @@ pub async fn trash_song_folders(app: tauri::AppHandle, folders: Vec<String>) -> 
         // Checked again here, immediately before each delete: validating
         // the whole batch up front leaves a window in which FL or a sync
         // client writes a project into one of them.
+        //
+        // The WHOLE rule is re-derived, not just `holds_a_song`. A project
+        // saved into a parent between the listing and the click makes the
+        // folder part of a live song without putting anything inside it,
+        // which `holds_a_song` alone cannot see.
+        //
+        // What gets deleted is the resolved path the rule was checked
+        // against, never the caller's string: if a parent component is
+        // swapped for a symlink in that window, the delete would follow it.
         for f in &folders {
-            if holds_a_song(Path::new(f)) {
+            let dir = Path::new(f);
+            if !is_leftover_folder(&scope, dir) {
                 continue;
             }
-            ctx.delete(f)?;
+            let Some(real) = crate::scope::resolve(dir) else { continue };
+            ctx.delete(&real)?;
         }
         Ok::<(), trash::Error>(())
     })
@@ -1103,6 +1191,64 @@ mod tests {
         collect_leftovers(&scope, &root, 0, &mut found);
         let paths: Vec<String> = found.iter().map(|k| k.path.clone()).collect();
         assert_eq!(paths, vec![left.to_string_lossy().to_string()], "exactly the orphan, not its Stems/ as well");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// A song whose project sits in a SUBFOLDER of its own folder, which
+    /// is how Reaper, Studio One and plenty of FL users file things.
+    #[test]
+    fn a_live_songs_takes_are_never_offered_when_its_project_is_in_a_subfolder() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!("flsm-sib-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("Beats");
+        let scope = crate::scope::Scope::from_settings(&crate::models::Settings {
+            watched_folders: vec![root.to_string_lossy().to_string()],
+            ..Default::default()
+        });
+        let song = root.join("Envy");
+        fs::create_dir_all(song.join("Project")).unwrap();
+        fs::create_dir_all(song.join("Vocals")).unwrap();
+        fs::write(song.join("Project").join("Envy.flp"), b"x").unwrap();
+        fs::write(song.join("Vocals").join("take1.wav"), b"a").unwrap();
+
+        assert!(!is_leftover_folder(&scope, &song.join("Vocals")), "these are a LIVE song's vocal takes");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Linking a song's own folder, on its own or as well as the library
+    /// around it. The rule used to start its walk at the NEAREST linked
+    /// folder, so when that folder was the song itself there was nothing
+    /// between it and the song's `Vocals/` left to check.
+    #[test]
+    fn linking_a_single_songs_folder_does_not_expose_its_takes() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!("flsm-roots-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let library = base.join("Beats");
+        let song = library.join("2026").join("Envy");
+        fs::create_dir_all(song.join("Vocals")).unwrap();
+        fs::write(song.join("Envy.flp"), b"x").unwrap();
+        fs::write(song.join("Vocals").join("take1.wav"), b"a").unwrap();
+        // A second song, so the library is not a one-song folder.
+        let other = library.join("2026").join("Rush");
+        fs::create_dir_all(&other).unwrap();
+        fs::write(other.join("Rush.flp"), b"x").unwrap();
+
+        // Both the library AND the song's own folder are linked.
+        let nested = crate::scope::Scope::from_settings(&crate::models::Settings {
+            watched_folders: vec![library.to_string_lossy().to_string(), song.to_string_lossy().to_string()],
+            ..Default::default()
+        });
+        assert!(!is_leftover_folder(&nested, &song.join("Vocals")), "a live song's takes, with its folder linked too");
+
+        // Only the song's folder is linked: everything in it is the song's.
+        let alone = crate::scope::Scope::from_settings(&crate::models::Settings {
+            watched_folders: vec![song.to_string_lossy().to_string()],
+            ..Default::default()
+        });
+        assert!(!is_leftover_folder(&alone, &song.join("Vocals")), "the linked folder is the song itself");
 
         let _ = fs::remove_dir_all(&base);
     }
