@@ -1,28 +1,7 @@
 import { DetectedFolders } from "./DetectedFolders";
+import { usePreview } from "../lib/preview";
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  ArrowUpDown,
-  CheckSquare,
-  ChevronRight,
-  Cloud,
-  Copy,
-  Folder,
-  FolderOpen,
-  Download,
-  FolderSearch,
-  LayoutTemplate,
-  Archive,
-  Music2,
-  Package,
-  Plug,
-  RefreshCw,
-  Search,
-  Square,
-  Star,
-  Trash2,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Archive, ArrowUpDown, CheckSquare, ChevronRight, Cloud, Copy, Download, Folder, FolderOpen, FolderSearch, LayoutTemplate, Music2, Package, Pause, Play, Plug, RefreshCw, Search, Square, Star, Trash2, X } from "lucide-react";
 import { useAppStore, type SortKey, type StatusFilter } from "../store/useAppStore";
 import { useCrewStore } from "../store/useCrewStore";
 import { shareLimitNote } from "../lib/crewSync";
@@ -132,6 +111,8 @@ const T = dict(
     linkFolder: "Link a project folder",
     loadSample: "Load sample data",
     clearSelection: "Clear the selection",
+    playPreview: (name: string) => `Play the mixdown of ${name}`,
+    pausePreview: "Pause",
     selectAll: "Select all shown songs",
     selectSong: (name: string) => `Select ${name}`,
   },
@@ -214,6 +195,8 @@ const T = dict(
     linkFolder: "Lier un dossier de projets",
     loadSample: "Charger les données d'exemple",
     clearSelection: "Vider la sélection",
+    playPreview: (name: string) => `Écouter le mixdown de ${name}`,
+    pausePreview: "Pause",
     selectAll: "Sélectionner tous les sons affichés",
     selectSong: (name: string) => `Sélectionner ${name}`,
   },
@@ -280,6 +263,7 @@ export function LibraryView() {
   const startRender = useAppStore((s) => s.startRender);
   const rendering = useAppStore((s) => s.rendering);
   const settings = useAppStore((s) => s.settings);
+  const preview = usePreview();
   const demoMode = useAppStore((s) => s.demoMode);
   const sortKey = useAppStore((s) => s.sortKey);
   const sortDir = useAppStore((s) => s.sortDir);
@@ -758,6 +742,7 @@ export function LibraryView() {
                   </button>
                 </th>
                 <th className="w-6 px-1 py-2" />
+                <th className="w-6 px-1 py-2" />
                 {columns().map((col) => (
                   <th key={col.label} className="whitespace-nowrap px-2 py-2 font-medium">
                     {col.key ? (
@@ -780,6 +765,8 @@ export function LibraryView() {
                 const isSelected = selected.has(project.path);
                 const isOpen = detailPath === project.path;
                 const isFavorite = settings.favorites.includes(project.path);
+                // Newest first, as the scanner sorts them.
+                const newestMix = project.renders[0]?.path;
                 const meta = workspace.songs[project.path];
                 const albums = albumsOf(workspace, project.path);
                 return (
@@ -809,6 +796,24 @@ export function LibraryView() {
                       >
                         <Star size={13} fill={isFavorite ? "currentColor" : "none"} className={isFavorite ? "text-orange-400" : ""} />
                       </button>
+                    </td>
+                    {/* Hearing a song without opening the DAW is the thing
+                        every app in this category leads with, and Hivo had it
+                        only inside the drawer. A song with no mixdown keeps
+                        the column's width so the rows stay aligned. */}
+                    <td className="px-1 py-2" onClick={(e) => e.stopPropagation()}>
+                      {newestMix ? (
+                        <button
+                          onClick={() => preview.toggle(newestMix)}
+                          aria-label={preview.playing === newestMix ? t.pausePreview : t.playPreview(songLabel(project, songs))}
+                          title={preview.playing === newestMix ? t.pausePreview : t.playPreview(songLabel(project, songs))}
+                          className="flex text-engrave hover:text-cream"
+                        >
+                          {preview.playing === newestMix ? <Pause size={13} /> : <Play size={13} />}
+                        </button>
+                      ) : (
+                        <span className="block h-[13px] w-[13px]" aria-hidden="true" />
+                      )}
                     </td>
                     <td className="max-w-[280px] px-2 py-2">
                       <div className="flex items-center gap-2">

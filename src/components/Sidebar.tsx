@@ -1,7 +1,7 @@
 import { CalendarDays, Disc3, Inbox, KanbanSquare, LayoutDashboard, Library, MessageSquare, Plus, Rocket, Settings as SettingsIcon, Shovel, Users } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
-import { useAppStore } from "../store/useAppStore";
+import { type View, useAppStore } from "../store/useAppStore";
 import { useDigger } from "../store/useDigger";
 import { useInboxNewCount, usePhoneInbox } from "../store/usePhoneInbox";
 import { btnPrimary, engrave, StatusDot, Wordmark } from "../ui";
@@ -14,6 +14,9 @@ import { openExternal } from "../lib/tauri";
 
 const T = dict(
   {
+    groupMusic: "Your music",
+    groupRelease: "Release",
+    groupCrew: "Crew & phone",
     dashboard: "Dashboard",
     library: "Library",
     pipeline: "Pipeline",
@@ -31,6 +34,9 @@ const T = dict(
     inbox: "Phone inbox",
   },
   {
+    groupMusic: "Ta musique",
+    groupRelease: "Sortie",
+    groupCrew: "Crew & téléphone",
     dashboard: "Tableau de bord",
     library: "Bibliothèque",
     pipeline: "Pipeline",
@@ -82,20 +88,70 @@ export function Sidebar() {
     await openExternal(url).catch(() => window.open(url, "_blank"));
   };
 
-  const items = [
-    { id: "dashboard" as const, label: t.dashboard, icon: LayoutDashboard },
-    { id: "library" as const, label: t.library, icon: Library, badge: songCount },
-    { id: "pipeline" as const, label: t.pipeline, icon: KanbanSquare },
-    // Raw beats and finding similar ones: fuel for the Creation stage.
-    { id: "digger" as const, label: "Digger", icon: Shovel },
-    ...(showInbox ? [{ id: "inbox" as const, label: t.inbox, icon: Inbox, badge: inboxNew }] : []),
-    { id: "albums" as const, label: t.releases, icon: Disc3, badge: albums.length },
-    { id: "calendar" as const, label: t.calendar, icon: CalendarDays },
-    // Solo: People (credits, collaborators) moves down the list, see below.
-    ...(inCrew ? [{ id: "people" as const, label: t.people, icon: Users, badge: peopleCount }] : []),
-    { id: "launch" as const, label: "Launch Kit", icon: Rocket },
-    { id: "settings" as const, label: t.settings, icon: SettingsIcon },
+  // Three groups, not one list of ten. Sorting your music out is what most
+  // people open Hivo to do, so it comes first and on its own; getting a song
+  // released and talking to a crew are real but they are not the daily job,
+  // and mixed into one column they made the app look like it wanted more from
+  // you than it does.
+  //
+  // Nothing is hidden or gated: guardrail 5 protects the Launch Kit, and says
+  // it may be less prominent for solo but never removed. This is exactly that.
+  const groups = [
+    {
+      label: t.groupMusic,
+      items: [
+        { id: "library" as const, label: t.library, icon: Library, badge: songCount },
+        { id: "pipeline" as const, label: t.pipeline, icon: KanbanSquare },
+        { id: "dashboard" as const, label: t.dashboard, icon: LayoutDashboard },
+        // Raw beats and finding similar ones: fuel for the Creation stage.
+        { id: "digger" as const, label: "Digger", icon: Shovel },
+      ],
+    },
+    {
+      label: t.groupRelease,
+      items: [
+        { id: "launch" as const, label: "Launch Kit", icon: Rocket },
+        { id: "albums" as const, label: t.releases, icon: Disc3, badge: albums.length },
+        { id: "calendar" as const, label: t.calendar, icon: CalendarDays },
+      ],
+    },
+    ...(showInbox || inCrew
+      ? [
+          {
+            label: t.groupCrew,
+            items: [
+              ...(showInbox ? [{ id: "inbox" as const, label: t.inbox, icon: Inbox, badge: inboxNew }] : []),
+              // Solo: People (credits, collaborators) sits under the nav, see below.
+              ...(inCrew ? [{ id: "people" as const, label: t.people, icon: Users, badge: peopleCount }] : []),
+            ],
+          },
+        ]
+      : []),
   ];
+  const settingsItem = { id: "settings" as const, label: t.settings, icon: SettingsIcon };
+
+  function navButton(item: { id: View; label: string; icon: typeof Library; badge?: number }) {
+    const Icon = item.icon;
+    const active = view === item.id;
+    return (
+      <button
+        key={item.id}
+        onClick={() => (item.id === "albums" ? openAlbum(null) : item.id === "people" ? openPerson(null) : setView(item.id))}
+        className={`flex items-center justify-between rounded-md px-3 py-2 text-sm transition-colors ${
+          active ? "bg-cream font-medium text-chassis" : "text-body hover:bg-raised hover:text-cream"
+        }`}
+      >
+        <span className="flex items-center gap-2">
+          <Icon size={16} strokeWidth={2} />
+          {item.label}
+          {item.id === "digger" && digUnseen && <StatusDot color="var(--color-hot)" size={6} label={t.digReady} />}
+        </span>
+        {typeof item.badge === "number" && item.badge > 0 && (
+          <span className={`font-mono text-[11px] tabular-nums ${active ? "text-chassis/70" : "text-engrave"}`}>{item.badge}</span>
+        )}
+      </button>
+    );
+  }
 
   return (
     <aside className="flex w-56 shrink-0 flex-col border-r border-rule bg-panel">
@@ -113,31 +169,14 @@ export function Sidebar() {
         </button>
       </div>
 
-      <nav className="flex flex-col gap-0.5 px-2 py-2">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = view === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() =>
-                item.id === "albums" ? openAlbum(null) : item.id === "people" ? openPerson(null) : setView(item.id)
-              }
-              className={`flex items-center justify-between rounded-md px-3 py-2 text-sm transition-colors ${
-                active ? "bg-cream font-medium text-chassis" : "text-body hover:bg-raised hover:text-cream"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <Icon size={16} strokeWidth={2} />
-                {item.label}
-                {item.id === "digger" && digUnseen && <StatusDot color="var(--color-hot)" size={6} label={t.digReady} />}
-              </span>
-              {typeof item.badge === "number" && item.badge > 0 && (
-                <span className={`font-mono text-[11px] tabular-nums ${active ? "text-chassis/70" : "text-engrave"}`}>{item.badge}</span>
-              )}
-            </button>
-          );
-        })}
+      <nav className="flex flex-col px-2 py-2">
+        {groups.map((group, i) => (
+          <div key={group.label} className={i > 0 ? "mt-3" : ""}>
+            <div className={`px-3 pb-1 ${engrave}`}>{group.label}</div>
+            <div className="flex flex-col gap-0.5">{group.items.map(navButton)}</div>
+          </div>
+        ))}
+        <div className="mt-3 flex flex-col gap-0.5">{navButton(settingsItem)}</div>
         {!inCrew && (
           <button
             onClick={() => openPerson(null)}
