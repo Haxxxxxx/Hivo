@@ -58,7 +58,7 @@ import { ProgressBar } from "./AlbumsView";
 import { ConfirmButton, StatusDot, btn, btnPrimary, btnQuiet } from "./ui";
 import { Card, HeroStat, SongLines, StatTile, engrave } from "../ui";
 import { areaPath, monotonePath } from "../lib/curve";
-import { dict, locale, tr } from "../i18n";
+import { dict, locale, plural, tr } from "../i18n";
 
 // Charts stay neutral (cream → grey, plus one amber) so blue keeps meaning
 // "stage" and orange "needs you". Storage is part-to-whole over four
@@ -76,7 +76,6 @@ const CURVE_H = 150;
 /** Room above the highest point for its marker. */
 const CURVE_PAD = 6;
 
-const s = (n: number) => (n === 1 ? "" : "s");
 
 const T = dict(
   {
@@ -113,7 +112,7 @@ const T = dict(
     tiles: "Tiles",
     hero: "Hero",
     statsLine: (inProgress: number, finished: number, releases: number) =>
-      `${inProgress} in progress · ${finished} finished · ${releases} release${s(releases)}`,
+      `${inProgress} in progress · ${finished} finished · ${releases} release${plural(releases, "", "s")}`,
     pipeline: "Pipeline",
     nothingTriaged: "Nothing triaged yet — open the Pipeline board and drag songs into stages.",
     willOpen: "Will this computer open your songs?",
@@ -125,19 +124,19 @@ const T = dict(
     files: (n: number) => `${n} files`,
     activeDays: "Active days",
     currentStreak: "Current streak",
-    streakDays: (n: number) => `${n} day${s(n)}`,
+    streakDays: (n: number) => `${n} day${plural(n, "", "s")}`,
     lastSession: "Last session",
     longestStreak: "Longest streak",
     longestDays: (n: number) => `${n} days`,
     busiest: (date: string, n: number) => `Busiest: ${date} · ${n} saves`,
     week: (from: string, to: string) => `${from} – ${to}`,
     perWeekMax: (n: number) => `max ${n}`,
-    saves: (n: number) => `${n} save${s(n)}`,
+    saves: (n: number) => `${n} save${plural(n, "", "s")}`,
     unknown: "Unknown",
     followUp: (days: number) => `Follow up — no answer after ${days} days`,
     nothingWaiting: "Nothing waiting.",
     wins: (n: number) => `Wins — placed or sold · ${n}`,
-    noneLogged: (n: number) => `None logged yet. ${n} send${s(n)} tracked.`,
+    noneLogged: (n: number) => `None logged yet. ${n} send${plural(n, "", "s")} tracked.`,
     sold: "Sold",
     placed: "Placed",
     openCleanly: (n: number) => `of ${n} songs open cleanly on this computer`,
@@ -145,8 +144,8 @@ const T = dict(
     showAffected: (n: number) => `Show ${n} →`,
     healthBar: (clean: number, affected: number) => `${clean} open cleanly · ${affected} missing plugins or samples`,
     pluginsNotInstalled: "Plugins not installed",
-    pluginSongs: (name: string, n: number) => `${name} · ${n} song${s(n)}`,
-    samplesMissing: (n: number, songs: number) => `${n} sample${s(n)} missing across ${songs} song${s(songs)}`,
+    pluginSongs: (name: string, n: number) => `${name} · ${n} song${plural(n, "", "s")}`,
+    samplesMissing: (n: number, songs: number) => `${n} sample${plural(n, "", "s")} missing across ${songs} song${plural(songs, "", "s")}`,
     relocated: (n: number) =>
       `${n} samples aren't at their saved path but were found in the song's folder — the project was moved. The DAW usually finds these; re-saving the project there fixes the paths.`,
     crew: "Crew",
@@ -159,7 +158,7 @@ const T = dict(
     crewPipeline: "Crew pipeline",
     whosOnWhat: "Who's on what",
     memberTitle: "Shared songs · being made · finished (Prep or later)",
-    memberSongs: (n: number, making: number, done: number) => `${n} song${s(n)} · ${making} being made · ${done} done`,
+    memberSongs: (n: number, making: number, done: number) => `${n} song${plural(n, "", "s")} · ${making} being made · ${done} done`,
     openTheirs: (name: string) => `Open ${name}'s songs on the crew board`,
     openYours: "Open your songs on the crew board",
     readyToShip: (n: number) => `Ready to ship · ${n}`,
@@ -205,7 +204,7 @@ const T = dict(
     tiles: "Tuiles",
     hero: "Un chiffre",
     statsLine: (inProgress: number, finished: number, releases: number) =>
-      `${inProgress} en cours · ${finished} fini${s(finished)} · ${releases} sortie${s(releases)}`,
+      `${inProgress} en cours · ${finished} fini${plural(finished, "", "s")} · ${releases} sortie${plural(releases, "", "s")}`,
     pipeline: "Pipeline",
     nothingTriaged: "Rien de classé pour l'instant — ouvre le tableau Pipeline et glisse tes sons dans les étapes.",
     willOpen: "Cet ordi va-t-il ouvrir tes sons ?",
@@ -217,19 +216,19 @@ const T = dict(
     files: (n: number) => `${n} fichiers`,
     activeDays: "Jours actifs",
     currentStreak: "Série en cours",
-    streakDays: (n: number) => `${n} jour${s(n)}`,
+    streakDays: (n: number) => `${n} jour${plural(n, "", "s")}`,
     lastSession: "Dernière session",
     longestStreak: "Plus longue série",
     longestDays: (n: number) => `${n} jours`,
     busiest: (date: string, n: number) => `Record : ${date} · ${n} sauvegardes`,
     week: (from: string, to: string) => `${from} – ${to}`,
     perWeekMax: (n: number) => `max ${n}`,
-    saves: (n: number) => `${n} sauvegarde${s(n)}`,
+    saves: (n: number) => `${n} sauvegarde${plural(n, "", "s")}`,
     unknown: "Inconnu",
     followUp: (days: number) => `À relancer — pas de réponse après ${days} jours`,
     nothingWaiting: "Rien en attente.",
     wins: (n: number) => `Victoires — placés ou vendus · ${n}`,
-    noneLogged: (n: number) => `Rien de noté pour l'instant. ${n} envoi${s(n)} suivi${s(n)}.`,
+    noneLogged: (n: number) => `Rien de noté pour l'instant. ${n} envoi${plural(n, "", "s")} suivi${plural(n, "", "s")}.`,
     sold: "Vendu",
     placed: "Placé",
     openCleanly: (n: number) => `des ${n} sons s'ouvrent sans souci sur cet ordi`,
@@ -238,9 +237,9 @@ const T = dict(
     healthBar: (clean: number, affected: number) =>
       `${clean} s'ouvre${clean > 1 ? "nt" : ""} sans souci · ${affected} avec des plugins ou samples manquants`,
     pluginsNotInstalled: "Plugins pas installés",
-    pluginSongs: (name: string, n: number) => `${name} · ${n} son${s(n)}`,
+    pluginSongs: (name: string, n: number) => `${name} · ${n} son${plural(n, "", "s")}`,
     samplesMissing: (n: number, songs: number) =>
-      `${n} sample${s(n)} manquant${s(n)} sur ${songs} son${s(songs)}`,
+      `${n} sample${plural(n, "", "s")} manquant${plural(n, "", "s")} sur ${songs} son${plural(songs, "", "s")}`,
     relocated: (n: number) =>
       `${n} samples ne sont plus à leur chemin enregistré mais ont été trouvés dans le dossier du son — le projet a été déplacé. Le DAW les retrouve en général ; réenregistrer le projet là-bas corrige les chemins.`,
     crew: "Crew",
@@ -255,7 +254,7 @@ const T = dict(
     whosOnWhat: "Qui est sur quoi",
     memberTitle: "Sons partagés · en cours · finis (Prépa ou après)",
     memberSongs: (n: number, making: number, done: number) =>
-      `${n} son${s(n)} · ${making} en cours · ${done} fini${done > 1 ? "s" : ""}`,
+      `${n} son${plural(n, "", "s")} · ${making} en cours · ${done} fini${done > 1 ? "s" : ""}`,
     openTheirs: (name: string) => `Ouvrir les sons de ${name} sur le tableau du crew`,
     openYours: "Ouvrir tes sons sur le tableau du crew",
     readyToShip: (n: number) => `Prêt à sortir · ${n}`,

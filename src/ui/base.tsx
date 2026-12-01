@@ -257,8 +257,12 @@ export function ConfirmButton({
   );
 }
 
+// `active:` and the colour transition are what make a button feel like a
+// button on a design themed "built like a rack unit": without them nothing
+// depresses and nothing eases, which reads as a mock-up. Motion is a 1px
+// nudge, so `prefers-reduced-motion` has nothing to object to.
 const btnBase =
-  "flex items-center gap-1.5 rounded px-3.5 py-1.5 font-display text-[15px] uppercase leading-tight tracking-[0.06em] disabled:cursor-not-allowed disabled:opacity-50";
+  "flex items-center gap-1.5 rounded px-3.5 py-1.5 font-display text-[15px] uppercase leading-tight tracking-[0.06em] transition-colors duration-100 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0";
 export const btn = `${btnBase} border border-rule-strong font-semibold text-cream hover:border-[#5a5850] hover:bg-raised`;
 export const btnPrimary = `${btnBase} border border-hot bg-hot font-bold text-chassis hover:border-hot-hover hover:bg-hot-hover`;
 /** Text-only button for Cancel and other quiet exits. */
