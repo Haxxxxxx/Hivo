@@ -776,6 +776,10 @@ fn has_any_project(dir: &Path) -> bool {
     walkdir::WalkDir::new(dir)
         .max_depth(PROJECT_PROBE_DEPTH)
         .into_iter()
+        // By name alone, unlike the scanner's own rule: this only decides
+        // whether a folder is OFFERED, and one that isn't offered can still be
+        // linked by hand. The scanner has to be stricter, because skipping a
+        // folder there loses the songs inside it.
         .filter_entry(|e| {
             e.depth() == 0
                 || !e.file_type().is_dir()
