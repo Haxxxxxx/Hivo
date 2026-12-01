@@ -13,7 +13,7 @@ import { aiDisclosure } from "../lib/ai";
 import { converterTemplateFor } from "../lib/converters";
 import type { CaptionLang, PluginFolder, RenderFormat, SpotifyStatus, YoutubeStatus } from "../types";
 import { dict, tr } from "../i18n";
-import { StatusDot } from "../ui";
+import { StatusDot, btn, btnPrimary, input } from "../ui";
 import { errorText, errorTextOr } from "../lib/errors";
 
 // A stable empty list: a fresh [] in a store selector re-renders forever.
@@ -21,6 +21,7 @@ const NO_FOLDERS: string[] = [];
 
 const T = dict(
   {
+    title: "Settings",
     flNotFound: "FL Studio wasn't found in its usual install folders. Pick it with Browse.",
     notConnected: "Not connected right now (unplugged drive, or the folder was moved or renamed)",
     notConnectedShort: "Not connected",
@@ -106,6 +107,7 @@ const T = dict(
       "Both stay on this computer (their own owner-only file in the app config folder, not settings.json) and are never shown again. Only the image prompt is sent to Cloudflare. It's built from the cover brief's concept, imagery, palette, tags and any free text you write in it, with the song title, artist names and the Notes line taken out. No audio, no file paths.",
   },
   {
+    title: "Réglages",
     flNotFound: "FL Studio n'a pas été trouvé dans ses dossiers d'installation habituels. Choisis-le avec Parcourir.",
     notConnected: "Pas connecté en ce moment (disque débranché, ou dossier déplacé ou renommé)",
     notConnectedShort: "Pas connecté",
@@ -307,7 +309,14 @@ export function SettingsView() {
   }
 
   return (
-    <div className="flex-1 overflow-auto px-8 py-8">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      {/* The other ten views all carry this exact header. Settings, the
+          Dashboard and the Library were the three without one, so the title
+          bar appeared and vanished as you moved down the sidebar. */}
+      <div className="border-b border-rule px-6 py-3">
+        <h1 className="font-display text-3xl uppercase leading-none tracking-tight text-cream">{t.title}</h1>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto px-8 py-8">
       <div className="mx-auto flex max-w-2xl flex-col gap-8">
         {/* Both languages on purpose: findable whichever one is showing. */}
         <section className="flex items-center justify-between gap-4">
@@ -319,7 +328,7 @@ export function SettingsView() {
             value={settings.uiLanguage ?? "system"}
             onChange={(e) => updateSettings({ uiLanguage: e.target.value as "system" | "fr" | "en" })}
             aria-label="Language · Langue"
-            className={`${field} !w-auto`}
+            className={`${input} !w-auto`}
           >
             <option value="system">System · Système</option>
             <option value="fr">Français</option>
@@ -508,6 +517,7 @@ export function SettingsView() {
           )}
         </section>
       </div>
+      </div>
     </div>
   );
 }
@@ -555,17 +565,17 @@ function ShortsSettings() {
             : errorTextOr(status.error) ?? (status.found ? t.foundUnconfirmed(status.found) : t.ffmpegMissing)}
       </div>
       {status && !status.path && status.found && (
-        <button onClick={() => void confirmFound(status.found!)} className="mt-2 rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+        <button onClick={() => void confirmFound(status.found!)} className={`mt-2 ${btn}`}>
           {t.useFound}
         </button>
       )}
       <div className="mt-2 flex items-center gap-2">
-        <input value={settings.ffmpegPath ?? ""} readOnly placeholder={t.foundAuto} aria-label="ffmpeg" className={field} />
-        <button onClick={browse} className="shrink-0 rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+        <input value={settings.ffmpegPath ?? ""} readOnly placeholder={t.foundAuto} aria-label="ffmpeg" className={input} />
+        <button onClick={browse} className={`shrink-0 ${btn}`}>
           {t.browse}
         </button>
         {settings.ffmpegPath && (
-          <button onClick={() => void clearPathSetting("ffmpeg")} className="shrink-0 rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+          <button onClick={() => void clearPathSetting("ffmpeg")} className={`shrink-0 ${btn}`}>
             {t.auto}
           </button>
         )}
@@ -622,8 +632,6 @@ function FolderName({ folder, unreachable }: { folder: string; unreachable: bool
   );
 }
 
-const field =
-  "w-full rounded-md border border-rule bg-raised px-3 py-2 text-sm text-cream placeholder:text-engrave focus:border-orange-400/50 focus:outline-none";
 
 /** Gemini key (write-only from here), model and copy language. */
 function AiSettings() {
@@ -668,13 +676,13 @@ function AiSettings() {
           placeholder={aiStatus?.configured ? t.newKey : t.pasteKey}
           autoComplete="off"
           spellCheck={false}
-          className={field}
+          className={input}
         />
-        <button onClick={() => saveKey(key)} disabled={!key.trim()} className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40">
+        <button onClick={() => saveKey(key)} disabled={!key.trim()} className={btnPrimary}>
           {t.save}
         </button>
         {aiStatus?.source === "settings" && (
-          <button onClick={() => saveKey(null)} className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+          <button onClick={() => saveKey(null)} className={btn}>
             {t.remove}
           </button>
         )}
@@ -687,7 +695,7 @@ function AiSettings() {
             defaultValue={settings.aiModel ?? ""}
             onBlur={(e) => updateSettings({ aiModel: e.target.value.trim() || null })}
             placeholder={aiStatus?.defaultModel ?? "gemini-3.8-flash"}
-            className={`${field} mt-1`}
+            className={`${input} mt-1`}
           />
         </label>
         <label className="text-xs text-engrave">
@@ -695,7 +703,7 @@ function AiSettings() {
           <select
             value={settings.captionLanguage ?? "fr"}
             onChange={(e) => updateSettings({ captionLanguage: e.target.value as CaptionLang })}
-            className={`${field} mt-1`}
+            className={`${input} mt-1`}
           >
             <option value="fr">Français</option>
             <option value="en">English</option>
@@ -773,7 +781,7 @@ function CoverSettings() {
           aria-label={t.accountIdLabel}
           autoComplete="off"
           spellCheck={false}
-          className={field}
+          className={input}
         />
         <input
           type="password"
@@ -783,18 +791,18 @@ function CoverSettings() {
           aria-label={t.tokenLabel}
           autoComplete="off"
           spellCheck={false}
-          className={field}
+          className={input}
         />
         <div className="flex gap-2">
           <button
             onClick={() => save(false)}
             disabled={!accountId.trim() || !token.trim()}
-            className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40"
+            className={btnPrimary}
           >
             {t.save}
           </button>
           {coverStatus?.source === "settings" && (
-            <button onClick={() => save(true)} className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+            <button onClick={() => save(true)} className={btn}>
               {t.remove}
             </button>
           )}
@@ -898,13 +906,13 @@ function YoutubeSettings() {
           aria-label={t.label}
           autoComplete="off"
           spellCheck={false}
-          className={field}
+          className={input}
         />
-        <button onClick={() => save(key)} disabled={!key.trim()} className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40">
+        <button onClick={() => save(key)} disabled={!key.trim()} className={btnPrimary}>
           {t.save}
         </button>
         {status?.source === "settings" && (
-          <button onClick={() => save(null)} className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+          <button onClick={() => save(null)} className={btn}>
             {t.remove}
           </button>
         )}
@@ -1007,7 +1015,7 @@ function SpotifySettings() {
           aria-label={t.clientId}
           autoComplete="off"
           spellCheck={false}
-          className={`${field} min-w-[200px] flex-1`}
+          className={`${input} min-w-[200px] flex-1`}
         />
         <input
           type="password"
@@ -1017,13 +1025,13 @@ function SpotifySettings() {
           aria-label={t.clientSecret}
           autoComplete="off"
           spellCheck={false}
-          className={`${field} min-w-[200px] flex-1`}
+          className={`${input} min-w-[200px] flex-1`}
         />
-        <button onClick={() => save(false)} disabled={!clientId.trim() || !secret.trim()} className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40">
+        <button onClick={() => save(false)} disabled={!clientId.trim() || !secret.trim()} className={btnPrimary}>
           {t.save}
         </button>
         {status?.source === "settings" && (
-          <button onClick={() => save(true)} className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+          <button onClick={() => save(true)} className={btn}>
             {t.remove}
           </button>
         )}
@@ -1130,13 +1138,13 @@ function DiggerSettings() {
           maxLength={MAX_CONVERTER_CHARS}
           autoComplete="off"
           spellCheck={false}
-          className={field}
+          className={input}
         />
-        <button type="submit" disabled={value.trim() === saved} className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40">
+        <button type="submit" disabled={value.trim() === saved} className={btnPrimary}>
           {t.save}
         </button>
         {saved && (
-          <button type="button" onClick={() => void save(null)} className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised">
+          <button type="button" onClick={() => void save(null)} className={btn}>
             {t.remove}
           </button>
         )}
@@ -1430,7 +1438,7 @@ function UpdatesSection() {
         <button
           onClick={() => void check()}
           disabled={!UPDATES_ENABLED || status === "checking" || status === "downloading" || status === "ready"}
-          className="shrink-0 rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
+          className={`shrink-0 ${btn}`}
         >
           {status === "checking" ? t.checking : t.check}
         </button>

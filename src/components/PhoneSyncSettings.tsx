@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import * as api from "../lib/tauri";
 import { formatDateTime } from "../lib/format";
 import type { FirewallState, PhoneConfirming, PhonePairing, PhoneSyncStatus } from "../types";
-import { btnPrimary } from "../ui";
+import { btn, btnPrimary } from "../ui";
 import { usePhoneInbox } from "../store/usePhoneInbox";
 import { dict, tr } from "../i18n";
 import { errorText, errorReason } from "../lib/errors";
@@ -246,7 +246,7 @@ export function PhoneSyncSettings() {
         <button
           onClick={() => void run(() => api.phoneSyncConfirm(c.id, true))}
           disabled={busy}
-          className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40"
+          className={btnPrimary}
         >
           {t.confirmYes}
         </button>
@@ -257,7 +257,7 @@ export function PhoneSyncSettings() {
             void run(() => api.phoneSyncConfirm(c.id, false));
           }}
           disabled={busy}
-          className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised disabled:opacity-40"
+          className={btn}
         >
           {t.confirmNo}
         </button>
@@ -319,7 +319,7 @@ export function PhoneSyncSettings() {
       {fwResult === "fixed" && on && <div className="mt-2 text-xs text-ok">{t.fwFixed}</div>}
 
       {on && !pairing && (
-        <button onClick={() => void pair()} disabled={busy} className="mt-3 rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400 disabled:opacity-40">
+        <button onClick={() => void pair()} disabled={busy} className={`mt-3 ${btnPrimary}`}>
           {t.pair}
         </button>
       )}
@@ -356,11 +356,11 @@ export function PhoneSyncSettings() {
               onClick={() => {
                 void navigator.clipboard.writeText(pairing.url).then(() => setCopied(true));
               }}
-              className="rounded-md border border-rule-strong px-3 py-2 text-sm text-body hover:bg-raised"
+              className={btn}
             >
               {copied ? t.copied : t.copy}
             </button>
-            <button onClick={() => setPairing(null)} className="rounded-md bg-orange-500 px-3 py-2 text-sm font-medium text-chassis hover:bg-orange-400">
+            <button onClick={() => setPairing(null)} className={btnPrimary}>
               {t.done}
             </button>
           </div>
