@@ -24,6 +24,17 @@ The design system is now the claude.ai artifact named in CLAUDE.md, and a small 
 
 The previews (`preview.html`) embed their own compiled stories and still come from the converter; they keep working with a new bundle as long as the exports keep their names.
 
+## Previews without the converter (2026-12-01)
+
+`ResizeHandle`'s `preview.html` was written by hand rather than compiled from a
+`.design-sync/previews/*.tsx`. It assigns `window.__dsPreview` with plain
+`React.createElement` and then reuses the same card runner the converter emits,
+so it needs no build step and no JSX. The `@dsCard` marker on line 1 is what
+puts it in the Design System pane; without a `preview.html` a component is in
+the types and the bundle but has no card at all.
+
+Copy that shape for the next component added outside a full converter run.
+
 ## Known render warns
 
 - None (as of the 2026-10-13 re-sync).
