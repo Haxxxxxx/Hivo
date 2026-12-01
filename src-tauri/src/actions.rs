@@ -603,18 +603,77 @@ fn is_leftover_folder(scope: &crate::scope::Scope, dir: &Path) -> bool {
     // the path as text does not.
     let Some(real) = crate::scope::resolve(dir) else { return false };
     let roots: Vec<PathBuf> = scope.folders().iter().filter_map(|r| crate::scope::resolve(r)).collect();
-    // Its parent must BE a root. "Somewhere under a root" also matched a
-    // live song's own Audio/ and Samples/ folders.
-    let direct_child = real.parent().is_some_and(|parent| roots.iter().any(|r| r == parent));
     // A root nested inside another root is still a root, not a leftover.
-    let is_a_root = roots.iter().any(|r| *r == real);
+    if roots.iter().any(|r| *r == real) {
+        return false;
+    }
+    // The linked folder it sits in, deepest first when roots are nested.
+    // `starts_with` compares whole components, so `/Music/Beats2` is not
+    // inside `/Music/Beats`.
+    let Some(root) = roots.iter().filter(|r| real.starts_with(r)).max_by_key(|r| r.components().count()) else {
+        return false;
+    };
     let name = real.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-    direct_child
-        && !is_a_root
-        && !FL_OWN_FOLDERS.contains(&name.as_str())
+    !FL_OWN_FOLDERS.contains(&name.as_str())
         && !name.is_empty()
         && fs::symlink_metadata(&real).is_ok_and(|m| m.is_dir())
+        && !under_a_song_folder(&real, root)
         && !holds_a_song(&real)
+}
+
+/// Whether a folder this one sits inside is a song's OWN folder.
+///
+/// This is the thing that keeps a live song's `Audio/` and `Samples/` out
+/// of the leftovers list. It used to be done by demanding that a leftover's
+/// parent BE a linked folder, which was safe but blind: in a tree like
+/// `Beats/2026/Trap/Envy/` nothing below the first level could ever be
+/// reached, so the screen found nothing for anyone whose folders are not
+/// flat — the case it was built for.
+///
+/// Walked here rather than left to `orphan_folders`, because the delete
+/// command re-derives this rule for itself and must never trust the path
+/// it was handed to have been reached by a safe route. The linked folder
+/// itself is not a song folder even when a project sits loose in it: a
+/// junk folder beside that project is still a leftover, and FL's own
+/// folder names are refused separately.
+fn under_a_song_folder(real: &Path, root: &Path) -> bool {
+    let mut cur = real.parent();
+    while let Some(d) = cur {
+        if d == root {
+            return false;
+        }
+        if is_a_song_folder(d) {
+            return true;
+        }
+        cur = d.parent();
+    }
+    // Walked out of the tree without meeting the root: refuse.
+    true
+}
+
+/// Whether `dir` is the folder a song itself lives in: it directly holds a
+/// project file, or a `BandLab/` folder, which is how a sketch song looks.
+///
+/// FAILS CLOSED. Unreadable, or one unreadable entry, and the answer is
+/// "yes, a song lives here", because the only thing this gates is whether
+/// something may be offered for deletion.
+fn is_a_song_folder(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else { return true };
+    for e in entries {
+        let Ok(e) = e else { return true };
+        let Ok(k) = e.file_type() else { return true };
+        if k.is_symlink() {
+            continue;
+        }
+        if k.is_dir() {
+            if e.file_name().eq_ignore_ascii_case(crate::sketch::SKETCH_DIR) {
+                return true;
+            }
+        } else if Daw::of_project(&e.path()).is_some() {
+            return true;
+        }
+    }
+    false
 }
 
 /// Folders left behind by a song that is gone.
@@ -633,25 +692,49 @@ pub fn orphan_folders(app: tauri::AppHandle) -> Result<Vec<KeptFolder>, String> 
     let scope = crate::scope::Scope::load(&app)?;
     let mut out = Vec::new();
     for root in scope.folders() {
-        let Ok(entries) = fs::read_dir(root) else { continue };
-        for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else { continue };
-            if !kind.is_dir() || kind.is_symlink() {
-                continue;
-            }
-            let dir = entry.path();
-            if !is_leftover_folder(&scope, &dir) {
-                continue;
-            }
-            let (mut examples, mut files) = (Vec::new(), 0);
-            real_files(&dir, &mut examples, &mut files);
-            if files > 0 {
-                out.push(KeptFolder { path: dir.to_string_lossy().to_string(), files, examples });
-            }
-        }
+        collect_leftovers(&scope, Path::new(root), 0, &mut out);
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(out)
+}
+
+/// How far down a linked folder leftovers are looked for. A tree like
+/// `Beats/2026/Trap/Envy/` is four, and people nest by artist and album
+/// too; past this it stops rather than walk a whole drive.
+const LEFTOVER_DEPTH: usize = 8;
+
+/// Walks down from a linked folder collecting leftovers.
+///
+/// It descends only through folders that still hold a song somewhere below
+/// and are not a song's own folder, and it never looks inside a leftover it
+/// has already found: the folder is offered whole, not piece by piece.
+fn collect_leftovers(scope: &crate::scope::Scope, dir: &Path, depth: usize, out: &mut Vec<KeptFolder>) {
+    if depth >= LEFTOVER_DEPTH {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else { continue };
+        if !kind.is_dir() || kind.is_symlink() {
+            continue;
+        }
+        let sub = entry.path();
+        if is_leftover_folder(scope, &sub) {
+            let (mut examples, mut files) = (Vec::new(), 0);
+            real_files(&sub, &mut examples, &mut files);
+            if files > 0 {
+                out.push(KeptFolder { path: sub.to_string_lossy().to_string(), files, examples });
+            }
+            // Offered whole: its own subfolders are part of it.
+            continue;
+        }
+        // Not a leftover because a song still lives below it (or it is a
+        // song's own folder, which `is_leftover_folder` refuses): the
+        // orphan we are looking for may be deeper in.
+        if !is_a_song_folder(&sub) {
+            collect_leftovers(scope, &sub, depth + 1, out);
+        }
+    }
 }
 
 /// Whether a song lives anywhere beneath `dir`.
@@ -918,7 +1001,7 @@ mod tests {
     /// The guard the whole Leftovers feature rests on. Each case here is
     /// a way the first version would have deleted something it must not.
     #[test]
-    fn only_a_direct_child_of_a_root_with_no_song_in_it_is_a_leftover() {
+    fn only_a_folder_inside_a_root_with_no_song_in_it_is_a_leftover() {
         use std::fs;
         let base = std::env::temp_dir().join(format!("flsm-guard-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
@@ -958,6 +1041,68 @@ mod tests {
         fs::create_dir_all(left.join("Audio")).unwrap();
         fs::write(left.join("Ocean.mp3"), b"mix").unwrap();
         assert!(is_leftover_folder(&scope, &left), "this is the one to offer");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// The tree people actually have.
+    ///
+    /// A leftover used to have to sit DIRECTLY inside a linked folder, so
+    /// in `Beats/2026/Trap/Envy/` none was ever reachable: Hivo listed
+    /// `Beats`, saw that `2026` still held songs, and stopped. The screen
+    /// found nothing for anyone whose folders are not flat — which is the
+    /// case it exists for, and the report that it "still does the same
+    /// thing" after a delete left a folder behind.
+    #[test]
+    fn a_leftover_is_found_deep_in_a_nested_tree() {
+        use std::fs;
+        let base = std::env::temp_dir().join(format!("flsm-nested-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let root = base.join("Beats");
+        let scope = crate::scope::Scope::from_settings(&crate::models::Settings {
+            watched_folders: vec![root.to_string_lossy().to_string()],
+            ..Default::default()
+        });
+
+        // A live song four levels down, with its own takes folder.
+        let live = root.join("2026").join("Trap").join("Rush");
+        fs::create_dir_all(live.join("Audio")).unwrap();
+        fs::write(live.join("Rush.flp"), b"x").unwrap();
+        fs::write(live.join("Audio").join("take.wav"), b"a").unwrap();
+
+        // Its neighbour, whose project is gone but whose mixdown is not.
+        let left = root.join("2026").join("Trap").join("Envy");
+        fs::create_dir_all(left.join("Stems")).unwrap();
+        fs::write(left.join("Envy.mp3"), b"mix").unwrap();
+
+        // A BandLab sketch: a song with no project file at all.
+        let sketch = root.join("2026").join("Trap").join("Night Run");
+        fs::create_dir_all(sketch.join("BandLab")).unwrap();
+        fs::create_dir_all(sketch.join("Notes")).unwrap();
+        fs::write(sketch.join("BandLab").join("Night Run.mp3"), b"a").unwrap();
+        fs::write(sketch.join("Notes").join("words.txt"), b"x").unwrap();
+
+        assert!(is_leftover_folder(&scope, &left), "the orphan deep in the tree is found");
+
+        // Everything the walk passes through on the way to it.
+        assert!(!is_leftover_folder(&scope, &root), "the linked folder itself");
+        assert!(!is_leftover_folder(&scope, &root.join("2026")), "a folder that still holds songs");
+        assert!(!is_leftover_folder(&scope, &root.join("2026").join("Trap")), "nor the one below it");
+
+        // The live song and everything belonging to it, four levels down.
+        assert!(!is_leftover_folder(&scope, &live), "a folder with a project in it");
+        assert!(!is_leftover_folder(&scope, &live.join("Audio")), "a live song's takes, deep in the tree");
+
+        // The sketch is a song too, and its folders belong to it.
+        assert!(!is_leftover_folder(&scope, &sketch), "a BandLab sketch is a song");
+        assert!(!is_leftover_folder(&scope, &sketch.join("Notes")), "a folder inside a sketch song");
+        assert!(!is_leftover_folder(&scope, &sketch.join("BandLab")), "the sketch's own audio");
+
+        // The walk offers the orphan whole, and offers it once.
+        let mut found = Vec::new();
+        collect_leftovers(&scope, &root, 0, &mut found);
+        let paths: Vec<String> = found.iter().map(|k| k.path.clone()).collect();
+        assert_eq!(paths, vec![left.to_string_lossy().to_string()], "exactly the orphan, not its Stems/ as well");
 
         let _ = fs::remove_dir_all(&base);
     }
