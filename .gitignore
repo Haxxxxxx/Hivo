@@ -35,6 +35,11 @@ ds-bundle/
 .design-sync/learnings/
 .design-sync/node_modules
 .design-sync/lib/
+# Where a re-sync assembles the files before publishing them to the
+# design-system artifact. Generated from `src/ui` by the build, the same
+# category as `lib/` above — it went in once by a `git add -A` and is
+# only ever stale afterwards.
+.design-sync/staged/
 
 # Claude Code worktrees (local only)
 .claude/worktrees/
