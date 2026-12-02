@@ -37,6 +37,27 @@ export interface DetectedFolder {
   linked: boolean;
 }
 
+/** What changed between a backup and the project as it stands.
+ *
+ * Only what the project readers can see. `same` means nothing THEY can see
+ * moved — automation, mixer settings and note data are invisible to them. */
+export interface BackupDiff {
+  tempoBefore: number | null;
+  tempoNow: number | null;
+  timeSigBefore: string | null;
+  timeSigNow: string | null;
+  pluginsGone: string[];
+  pluginsAdded: string[];
+  samplesGone: string[];
+  samplesAdded: string[];
+  tracksGone: string[];
+  tracksAdded: string[];
+  same: boolean;
+  /** False for Pro Tools, Cubase, Bitwig and BandLab: nothing is read from
+   * inside those, so there is nothing to compare and `same` means nothing. */
+  readable: boolean;
+}
+
 export interface ProjectInfo {
   path: string;
   /** Why nothing could be read from inside the project (damaged, oversized

@@ -1,26 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Archive,
-  Package,
-  CheckCircle2,
-  Copy,
-  Disc3,
-  Download,
-  ExternalLink,
-  FileAudio,
-  FolderInput,
-  FolderOpen,
-  History,
-  PlayCircle,
-  Plus,
-  Rocket,
-  RotateCcw,
-  Star,
-  MonitorPlay,
-  Trash2,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Archive, CheckCircle2, Copy, Disc3, Download, ExternalLink, FileAudio, FolderInput, FolderOpen, GitCompare, History, MonitorPlay, Package, PlayCircle, Plus, Rocket, RotateCcw, Star, Trash2, X } from "lucide-react";
 import { useAppStore, type RenderJob } from "../store/useAppStore";
 import { isUnder } from "../lib/relink";
 import { formatBytes, formatDateTime, trashName } from "../lib/format";
@@ -40,6 +19,7 @@ import { memosForSong } from "../lib/phoneInbox";
 import { canRenderInApp, dawOf, isSketch } from "../lib/daws";
 import { MAX_BANDLAB_URL, cleanBandlabUrl } from "../lib/sketch";
 import { TemplateSelect, useFactoryTemplates } from "./NewProjectModal";
+import { BackupCompare } from "./BackupCompare";
 import { ConfirmButton, ResizeHandle, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel, useResizablePanel } from "./ui";
 import { Fact, Section } from "../ui";
 import { dict, plural, tr } from "../i18n";
@@ -111,6 +91,8 @@ const T = dict(
     otherBounces: (n: number) => `+${n} other bounce${plural(n, "", "s")} in the folder`,
     noMixdown: "No mixdown yet — render it, or bounce it from FL next to the project.",
     versions: (n: number, size: string) => `Versions · ${n} backups · ${size}`,
+    compare: "Compare",
+    compareTitle: "What changed between this version and the project now",
     saveVersion: "Save as new version",
     created: (name: string) => `Created ${name}`,
     create: "Create",
@@ -236,6 +218,8 @@ const T = dict(
     rendered: (when: string, size: string) => `Rendu le ${when} · ${size}`,
     otherBounces: (n: number) => `+${n} autre${plural(n, "", "s")} bounce${plural(n, "", "s")} dans le dossier`,
     noMixdown: "Pas encore de mixdown — fais le rendu, ou bounce-le depuis FL à côté du projet.",
+    compare: "Comparer",
+    compareTitle: "Ce qui a changé entre cette version et le projet maintenant",
     versions: (n: number, size: string) => `Versions · ${n} sauvegardes · ${size}`,
     saveVersion: "Enregistrer une nouvelle version",
     created: (name: string) => `${name} créé`,
@@ -385,6 +369,8 @@ export function ProjectDrawer() {
   const openLaunchKit = useAppStore((s) => s.openLaunchKit);
 
   const [versionName, setVersionName] = useState<string | null>(null);
+  /** The backup whose compare panel is open, if any. */
+  const [comparing, setComparing] = useState<string | null>(null);
   /** The version just saved, to offer moving the crew card to it. */
   const [newVersion, setNewVersion] = useState<{ from: string; to: string } | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "warn" | "error"; text: string } | null>(null);
@@ -775,19 +761,34 @@ export function ProjectDrawer() {
             {project.backups.length > 0 && (
               <ol className="mt-3 border-l border-rule pl-3">
                 {visibleBackups.map((b) => (
-                  <li key={b.path} className="group relative flex items-center gap-2 py-1 text-xs">
-                    <span className="absolute -left-[15.5px] h-2 w-2 rounded-full bg-rule-strong" />
-                    <History size={12} className="text-body" />
-                    <span className="flex-1 text-body">{formatDateTime(b.modifiedAtMs)}</span>
-                    <span className="text-body">{formatBytes(b.sizeBytes)}</span>
-                    <button
-                      title={t.restoreTitle}
-                      disabled={demoMode}
-                      onClick={() => run(() => restoreBackup(b.path, project.path), (p) => t.restoredAs(fileName(String(p))))}
-                      className="flex items-center gap-1 rounded px-1.5 py-0.5 text-engrave opacity-0 hover:bg-rule hover:text-cream focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
-                    >
-                      <RotateCcw size={11} /> {t.restore}
-                    </button>
+                  <li key={b.path} className="group relative py-1 text-xs">
+                    <span className="absolute -left-[15.5px] top-[11px] h-2 w-2 rounded-full bg-rule-strong" />
+                    <div className="flex items-center gap-2">
+                      <History size={12} className="text-body" />
+                      <span className="flex-1 text-body">{formatDateTime(b.modifiedAtMs)}</span>
+                      <span className="text-body">{formatBytes(b.sizeBytes)}</span>
+                      {/* Before restoring, which is otherwise a leap: a date
+                          and a size are not enough to pick a version. */}
+                      <button
+                        title={t.compareTitle}
+                        onClick={() => setComparing(comparing === b.path ? null : b.path)}
+                        aria-expanded={comparing === b.path}
+                        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-engrave opacity-0 hover:bg-rule hover:text-cream focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                      >
+                        <GitCompare size={11} /> {t.compare}
+                      </button>
+                      <button
+                        title={t.restoreTitle}
+                        disabled={demoMode}
+                        onClick={() => run(() => restoreBackup(b.path, project.path), (p) => t.restoredAs(fileName(String(p))))}
+                        className="flex items-center gap-1 rounded px-1.5 py-0.5 text-engrave opacity-0 hover:bg-rule hover:text-cream focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
+                      >
+                        <RotateCcw size={11} /> {t.restore}
+                      </button>
+                    </div>
+                    {comparing === b.path && (
+                      <BackupCompare backupPath={b.path} projectPath={project.path} onClose={() => setComparing(null)} />
+                    )}
                   </li>
                 ))}
               </ol>
