@@ -154,7 +154,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="flex w-56 shrink-0 flex-col border-r border-rule bg-panel">
+    <aside className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-rule bg-panel">
       <div className="flex flex-col gap-1.5 px-4 py-4">
         <Wordmark size={30} />
         <div className={engrave}>{demoMode ? t.sampleData : t.tagline}</div>
@@ -168,6 +168,15 @@ export function Sidebar() {
           <Plus size={15} /> {t.newSong}
         </button>
       </div>
+
+      {/* The one scrolling region. Without it the sidebar simply overflowed:
+          with the groups, a crew prompt and a release list it can be taller
+          than the window, and then any click that moved focus made the
+          browser scroll it into view — the whole nav jumping under the
+          pointer. `overflow-x-hidden` is not redundant: `overflow-y: auto`
+          with the other axis visible promotes overflow-x to auto too, which
+          is where a stray horizontal scrollbar comes from. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">
 
       <nav className="flex flex-col px-2 py-2">
         {groups.map((group, i) => (
@@ -203,9 +212,9 @@ export function Sidebar() {
       )}
 
       {albums.length > 0 && (
-        <div className="mt-2 flex min-h-0 flex-col px-2">
+        <div className="mt-2 flex flex-col px-2 pb-2">
           <div className={`px-3 pb-1.5 ${engrave}`}>{t.releases}</div>
-          <div className="overflow-auto">
+          <div>
             {albums.map((a) => (
               <button
                 key={a.id}
@@ -223,8 +232,10 @@ export function Sidebar() {
         </div>
       )}
 
+      </div>
+
       {feedbackAvailable && (
-        <div className="mt-auto px-2 pb-3 pt-2">
+        <div className="border-t border-rule px-2 pb-3 pt-2">
           <button
             onClick={() => void sendFeedback()}
             className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-xs text-engrave transition-colors hover:bg-raised hover:text-cream"
