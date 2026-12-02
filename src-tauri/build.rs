@@ -60,6 +60,7 @@ const COMMANDS: &[&str] = &[
     "create_project",
     "duplicate_project",
     "restore_backup",
+    "compare_backup",
     "trash_backups",
     "trash_projects",
     "trash_song_folders",

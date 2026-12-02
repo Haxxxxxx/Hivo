@@ -318,7 +318,11 @@ fn io(e: impl std::fmt::Display) -> ReadError {
 }
 
 /// Whether the DAW's files can be read at all (closed formats can't).
-fn readable(daw: Daw) -> bool {
+/// Whether anything is read from INSIDE this DAW's projects. Pro Tools,
+/// Cubase, Bitwig and BandLab are closed formats: their projects are listed
+/// and tracked, but `read_project` answers with empty metadata, not an
+/// error, so a caller that compares two reads must check this first.
+pub fn readable(daw: Daw) -> bool {
     matches!(daw, Daw::FlStudio | Daw::Reaper | Daw::Ableton | Daw::StudioOne)
 }
 

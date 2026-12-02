@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { currentLang } from "../i18n";
 import type {
+  BackupDiff,
   DetectedFolder,
   PluginFolder,
   AiStatus,
@@ -225,6 +226,13 @@ export const continueSketch = (sketchPath: string, templatePath: string): Promis
 
 export async function duplicateProject(projectPath: string, newName: string): Promise<string> {
   return invoke("duplicate_project", { projectPath, newName });
+}
+
+/** What changed between a backup and the project now. Reads both, writes
+ * nothing; refuses anything the last scan didn't list as this project's
+ * backup, exactly as restoring does. */
+export async function compareBackup(backupPath: string, projectPath: string): Promise<BackupDiff> {
+  return invoke("compare_backup", { backupPath, projectPath });
 }
 
 export async function restoreBackup(backupPath: string, projectPath: string): Promise<string> {

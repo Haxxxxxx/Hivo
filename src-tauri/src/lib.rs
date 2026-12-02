@@ -105,6 +105,7 @@ pub fn run() {
             actions::create_project,
             actions::duplicate_project,
             actions::restore_backup,
+            actions::compare_backup,
             actions::trash_backups,
             actions::trash_projects,
             actions::trash_song_folders,

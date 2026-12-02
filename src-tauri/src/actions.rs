@@ -284,6 +284,134 @@ fn duplicate(project_path: String, new_name: String) -> Result<String, String> {
     Ok(target.to_string_lossy().to_string())
 }
 
+/// What the reader can see changing between a backup and the project now.
+///
+/// Deliberately not a file diff: a `.flp` is a binary chunk stream, and two
+/// saves of the same song differ in bytes everywhere. These are the facts the
+/// readers already extract, which is also all that can be said honestly.
+#[derive(Debug, Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupDiff {
+    pub tempo_before: Option<f64>,
+    pub tempo_now: Option<f64>,
+    pub time_sig_before: Option<String>,
+    pub time_sig_now: Option<String>,
+    /// In the backup and not in the project now, and the other way round.
+    pub plugins_gone: Vec<String>,
+    pub plugins_added: Vec<String>,
+    pub samples_gone: Vec<String>,
+    pub samples_added: Vec<String>,
+    pub tracks_gone: Vec<String>,
+    pub tracks_added: Vec<String>,
+    /// Nothing above differs. NOT "the files are identical": automation,
+    /// mixer settings and note data are invisible to the reader, so this
+    /// says only that nothing it can see moved.
+    pub same: bool,
+    /// Whether anything is read from inside this DAW's projects at all.
+    ///
+    /// False for Pro Tools, Cubase, Bitwig and BandLab, whose formats are
+    /// closed. `read_project` answers for them with EMPTY metadata rather
+    /// than an error, so without this flag two versions of a Cubase song
+    /// would compare equal and the screen would report "nothing changed" —
+    /// a confident answer to a question that was never asked.
+    pub readable: bool,
+}
+
+/// Names in `before` that are not in `after`, and the reverse, compared
+/// case- and space-insensitively but reported as they were written.
+fn moved(before: &[String], after: &[String]) -> (Vec<String>, Vec<String>) {
+    let fold = |v: &str| v.trim().to_lowercase();
+    let b: std::collections::HashSet<String> = before.iter().map(|v| fold(v)).collect();
+    let a: std::collections::HashSet<String> = after.iter().map(|v| fold(v)).collect();
+    (
+        before.iter().filter(|v| !a.contains(&fold(v))).cloned().collect(),
+        after.iter().filter(|v| !b.contains(&fold(v))).cloned().collect(),
+    )
+}
+
+/// A sample is shown by its file name: the stored path is often a long
+/// `%FLStudioFactoryData%` or drive-letter string, and a sample that merely
+/// moved on disk is not a change to the song.
+fn sample_names(paths: &[String]) -> Vec<String> {
+    paths
+        .iter()
+        .map(|p| p.rsplit(['/', '\\']).next().unwrap_or(p).to_string())
+        .filter(|n| !n.is_empty())
+        .collect()
+}
+
+fn read_meta(path: &str) -> Result<crate::flp_metadata::FlpMetadata, String> {
+    let file = Path::new(path);
+    let daw = Daw::of_backup_file(file)
+        .or_else(|| Daw::of_project(file))
+        .ok_or_else(|| String::from(app_err("backup.notBackup", format!("not a project file: {path}")).with("path", path)))?;
+    // The readers run on whatever is on disk; the scanner wraps them the same
+    // way, because a damaged project must not take the window with it.
+    match std::panic::catch_unwind(|| daws::read_project(daw, file)) {
+        Ok(Ok(meta)) => Ok(meta),
+        Ok(Err(e)) => Err(app_err("backup.compare", format!("could not read {path}: {e}")).with("path", path).into()),
+        Err(_) => Err(app_err("backup.compare", format!("the reader crashed on {path}")).with("path", path).into()),
+    }
+}
+
+/// What changed between a backup and the project as it stands now.
+///
+/// Restoring was a leap: the backups list shows a date and a size, so the
+/// only way to find the version you wanted was to restore one and open it.
+/// This reads both and says what moved, without touching either file.
+#[tauri::command]
+pub async fn compare_backup(app: tauri::AppHandle, backup_path: String, project_path: String) -> Result<BackupDiff, String> {
+    let scope = crate::scope::Scope::load(&app)?;
+    scope.project(&project_path)?;
+    // Exactly the gate `restore_backup` uses: listed by the last scan, and
+    // still inside a linked folder.
+    if !crate::scanner::is_listed_backup(Path::new(&backup_path)) || scope.known_file(&backup_path).is_err() {
+        return Err(app_err("backup.notListed", format!("not a backup of a linked project: {backup_path}"))
+            .with("path", backup_path.as_str())
+            .into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let readable = Daw::of_project(Path::new(&project_path)).is_some_and(daws::readable);
+        let before = read_meta(&backup_path)?;
+        let now = read_meta(&project_path)?;
+        let sig = |m: &crate::flp_metadata::FlpMetadata| match (m.time_sig_num, m.time_sig_denom) {
+            (Some(n), Some(d)) => Some(format!("{n}/{d}")),
+            _ => None,
+        };
+        let (plugins_gone, plugins_added) = moved(
+            &before.plugins.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+            &now.plugins.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+        );
+        let (samples_gone, samples_added) = moved(&sample_names(&before.samples), &sample_names(&now.samples));
+        let (tracks_gone, tracks_added) = moved(&before.mixer_names, &now.mixer_names);
+        let mut diff = BackupDiff {
+            tempo_before: before.tempo_bpm,
+            tempo_now: now.tempo_bpm,
+            time_sig_before: sig(&before),
+            time_sig_now: sig(&now),
+            plugins_gone,
+            plugins_added,
+            samples_gone,
+            samples_added,
+            tracks_gone,
+            tracks_added,
+            same: false,
+            readable,
+        };
+        diff.same = diff.tempo_before == diff.tempo_now
+            && diff.time_sig_before == diff.time_sig_now
+            && diff.plugins_gone.is_empty()
+            && diff.plugins_added.is_empty()
+            && diff.samples_gone.is_empty()
+            && diff.samples_added.is_empty()
+            && diff.tracks_gone.is_empty()
+            && diff.tracks_added.is_empty();
+        Ok(diff)
+    })
+    .await
+    .map_err(|e| String::from(app_err("backup.compare", format!("compare failed: {e}"))))?
+}
+
 /// Bring a backup back as a *new* project file next to the project, never
 /// overwriting the current version. It gets the project's extension, so a
 /// REAPER `.rpp-bak` comes back as `.rpp` and a Cubase `.bak` as `.cpr`.
@@ -1251,6 +1379,37 @@ mod tests {
         assert!(!is_leftover_folder(&alone, &song.join("Vocals")), "the linked folder is the song itself");
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    /// What a compare says, and what it must not claim.
+    #[test]
+    fn a_compare_reports_what_moved_and_nothing_else() {
+        // Case and surrounding space are noise, not a change.
+        let (gone, added) = moved(
+            &["Serum".into(), "  FabFilter Pro-Q 3 ".into(), "Sytrus".into()],
+            &["serum".into(), "FabFilter Pro-Q 3".into(), "Vital".into()],
+        );
+        assert_eq!(gone, vec!["Sytrus".to_string()], "only what is really gone");
+        assert_eq!(added, vec!["Vital".to_string()], "and only what is really new");
+        // Reported as they were written, not as they were folded.
+        let (gone, _) = moved(&["Sytrus XL".into()], &[]);
+        assert_eq!(gone, vec!["Sytrus XL".to_string()]);
+
+        // A sample is its file name: the stored path is long, and a sample
+        // that merely moved on disk is not a change to the song.
+        assert_eq!(
+            sample_names(&[
+                String::from(r"%FLStudioFactoryData%\Data\Patches\Packs\Basic 808 Kick.wav"),
+                String::from("/Users/x/Samples/vox take 3.wav"),
+                String::new(),
+            ]),
+            vec!["Basic 808 Kick.wav".to_string(), "vox take 3.wav".to_string()],
+        );
+        let moved_on_disk = moved(
+            &sample_names(&[String::from("D:/old/vox take 3.wav")]),
+            &sample_names(&[String::from("/new/place/vox take 3.wav")]),
+        );
+        assert_eq!(moved_on_disk, (vec![], vec![]), "the same sample from a new folder is not a change");
     }
 
     /// A symlink inside a root pointed the delete anywhere on the disk,
