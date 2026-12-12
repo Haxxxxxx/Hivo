@@ -55,7 +55,7 @@ unicode-normalization = "0.1"
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
 # GetDriveTypeW: backups on removable/network drives skip the Recycle Bin.
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # statfs: network volumes have no Trash.
