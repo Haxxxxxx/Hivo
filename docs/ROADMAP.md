@@ -85,7 +85,7 @@
 **Seeing the whole picture**
 - **Several pipelines**, each with its own columns and colours: tabs switch between them, a card can be dragged from one to another, and hovering a tab mid-drag opens it so the card can be dropped in a chosen column. Each card can be given its own colour and shade, with a legend for what the dots on a card mean.
 - **Pipeline** in three views over one model: board, list and table. Rename, add, remove and reorder columns; each column sits on a stage (Creation, Production, Prep, Release, Promotion), so the crew always sees the stage. Hand-sorted cards, one shared filter; the table sorts on its own without touching the board.
-- **Dashboard:** a customizable bento (reorder, hide, add, resize; two views per block): song counts, studio activity, stalled songs (no save in 21+ days), the next release, who's on what (in a crew), a health check (missing plugins or samples), a Me / Crew switch. Five optional "tendency" blocks (tempo & key, working hours, your sound, collaborators, song shape), personal only.
+- **Dashboard:** a customizable bento (reorder, hide, add, resize; two views per block): song counts, studio activity, stalled songs (no save in 21+ days), the next release, who's on what (in a crew), a health check (missing plugins or samples), a Me / Crew switch. Six optional "tendency" blocks (tempo & key, working hours, your sound, collaborators, song shape, pace), personal only.
 - Releases (EPs, albums) with their track lists, and a release calendar with readiness checks.
 - **People:** credits, splits and pitches; **Look up profiles** finds a person's Spotify, Apple Music, Deezer, YouTube, socials… with the IDs distributors ask for (MusicBrainz, Deezer, iTunes; Spotify with free app credentials). Stored locally, never shared.
 
@@ -268,7 +268,7 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 
 ## 8. Next steps
 
-The ordered list lives in **[NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)**: parts A and A2 are done; part B step 4 is next, then part C (the backlog). Update that file as items close, and tick section 7 here.
+The ordered list lives in **[NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)**: parts A, A2 and B are done; part C (the backlog) has C2 and C3 left. Update that file as items close, and tick section 7 here.
 
 ## 9. Notes for Claude Code
 

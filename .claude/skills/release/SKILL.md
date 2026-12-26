@@ -19,11 +19,11 @@ Only tag a commit on `main` that is ready for the crew.
 3. Dependabot PRs wait until after the release; majors get their own look.
 
 ## The bump (its own PR, merged last)
-Same 8 files every time: `package.json`, `web/package.json`,
+Same 7 files every time: `package.json`, `web/package.json`,
 `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, both lockfiles (only the
 root `"version"` lines; regenerate with npm 11 if needed, npm 10.9 crashes with
-`edgesOut`), `src-tauri/Cargo.lock` (`cargo update --workspace`),
-`web/src/Landing.tsx` (`VERSION`). 10 changed lines, nothing else.
+`edgesOut`), `src-tauri/Cargo.lock` (`cargo update --workspace`). The website reads its
+version from `latest.json`, so `web/src/Landing.tsx` has nothing to bump. 9 changed lines, nothing else.
 
 Since 0.6.0 the phone app ships with the same version, so also:
 `mobile/app.json` (`expo.version`), `mobile/package.json`, and the two root

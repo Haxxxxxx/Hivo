@@ -16,7 +16,7 @@ This folder is its own project (own `package.json` and lockfile). The root
 |---|---|
 | `App.tsx` | Fonts, locale, the tiny router (Pair → Library → Note / Settings), sync on launch and on return, `hivo://pair` links |
 | `src/lib/` | Pure logic with Vitest tests: `bytes` (base64url, UTF-8, fnv1a), `pairing` (QR URL parser), `envelope` (crypto), `client` (hosts in order, typed errors), `sync` (offline queue, conflicts, snapshot), `i18n` |
-| `src/store.ts` | App state; pairing in `expo-secure-store`, library cache + queued edits in AsyncStorage |
+| `src/store.ts` | App state; pairing in `expo-secure-store`, library cache, ideas and note edits in files, the other rows in AsyncStorage (`src/lib/persist.ts`) |
 | `src/screens/`, `src/components/` | UI (System 02 tokens in `src/theme.ts`, copied from `../src/theme.css`) |
 | `src/strings.ts` | Every visible string, English + French (`dict(en, fr)`, follows the phone's language) |
 | `app.json`, `app.config.js` | Expo config; the second derives the Android versionCode and the build's distribution (website or Play) |
@@ -108,7 +108,8 @@ HIVO_DISTRIBUTION=play ./gradlew bundleRelease --no-daemon                      
 on the same tag as the desktop: the APK goes to the public `releases` bucket
 (`latest/Hivo.apk`, behind hi-vo.fr/download/android) with
 `mobile-latest.json`; the AAB is attached to the draft GitHub Release and
-uploaded to Google Play by hand. See the `release` skill.
+uploaded to Google Play as a draft by the release workflow (by hand without the
+`PLAY_SERVICE_ACCOUNT_JSON` secret). See the `release` skill.
 
 **Updates:** website builds (`HIVO_DISTRIBUTION=direct` when Gradle runs,
 `extra.distribution = "direct"`) read

@@ -14,14 +14,14 @@ Built with [Tauri](https://tauri.app) (Rust) + React/TypeScript.
 - **Key from track names** — keys you've written into a mixer track ("E MAJOR", "B♭ minor - 102") are suggested as the song's key.
 - **Key & archive** — set a key per song (sortable column, shown in release tracklists); archive songs to hide them from the library, board and stats without touching files (the yearly clear-out), with an Archived view to bring them back.
 - **Library** — search across names, tags, notes, keys, plugins and sample file names ("which songs use this sample?"); filter by stage and tag; sort by status/BPM/last save/backup count; bulk set status, add to a release, or export.
-- **Pipeline** — kanban board (Unsorted → Idea → In progress → Mixing → Mastering → Done); drag songs between stages.
+- **Pipeline** — kanban board (Unsorted → Creation → Production → Prep → Release → Promotion); drag songs between stages.
 - **Releases** — albums, EPs, mixtapes and singles with an ordered tracklist, release date countdown, progress by stage, BPM range, notes, and **Export release** (renders every track, numbered `01 - Title`, into `<export folder>/<release>`).
 - **Song panel** — status, tags, notes, releases, tempo/time-sig/FL version, in-app playback of the latest mixdown (flagged when the project was saved after it), **Save as new version**, a backup timeline with non-destructive **Restore** (copies the backup next to the project as `<song> - restored 16h12.flp`), and **Clean up** of older backups (keeps the 5 newest, moves the rest to the Recycle Bin).
 - **New song** — from your own templates or FL's factory templates (defaults to the one FL uses for File → New), laid out FL-style as `<folder>/<Name>/<Name>.flp`, optionally added to a release, then opened in FL Studio.
 - **Dashboard** — a 12-month activity heatmap built from save/backup timestamps (every backup is a real work session), pipeline breakdown, storage split (project files / backups / recordings / mixdowns) with the biggest backup hogs, mixdowns that are out of date, and release progress.
 - **Sample data** — a generated library + workspace to explore every view without linking a folder. Edits aren't saved and export is disabled.
 
-Statuses, tags, notes and releases are the app's own data (FL doesn't store them) and live in `workspace.json` next to `settings.json` in the app config folder (`%APPDATA%\com.theiaweb.flstudiomanager` on Windows). They're keyed by `.flp` path, so renaming or moving a project outside the app detaches them (a release shows the track as missing rather than dropping it).
+Statuses, tags, notes and releases are the app's own data (FL doesn't store them) and live in `workspace.json` next to `settings.json` in the app config folder (`%APPDATA%\com.theiaweb.flstudiomanager` on Windows). They're keyed by `.flp` path, and a project renamed or moved outside the app is followed once a later scan finds it again (until then a release shows the track as missing rather than dropping it).
 
 ## Getting started
 

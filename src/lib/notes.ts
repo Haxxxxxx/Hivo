@@ -1,5 +1,5 @@
 // Notes on the Digger's saved prods and beats (phase B, step 1: the desktop
-// holds every note; the phone app will sync to it). Kept in the workspace,
+// holds every note; the phone app syncs to it, src/lib/phoneSync.ts). Kept in the workspace,
 // keyed by the saved prod's url hash (`leadHash`) or the beat's file path,
 // never inside the lead files, so re-saving a prod never wipes them.
 

@@ -1,5 +1,5 @@
 // App state: the pairing (secure store), the cached library (a file), the
-// phone's own note edits (kept across pairings), ideas and the outbox
+// phone's own note edits (kept across pairings) and ideas (files), the outbox
 // (AsyncStorage rows), and the sync status. A tiny external store, read with
 // useSyncExternalStore. How storage never loses a row: lib/persist.ts.
 import AsyncStorage from "@react-native-async-storage/async-storage";
