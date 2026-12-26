@@ -75,7 +75,6 @@ const T = dict(
     packageN: (n: number) => `Package ${n}`,
     rendering: "Rendering…",
     exportN: (n: number) => `Export ${n}`,
-    demoBanner: "Sample data — changes aren't saved and export is disabled until you link a real project folder.",
     scanning: "Scanning your project folders…",
     noMatch: "No songs match",
     clearFilters: "Clear filters",
@@ -158,8 +157,6 @@ const T = dict(
     packageN: (n: number) => `Pack zip (${n})`,
     rendering: "Rendu en cours…",
     exportN: (n: number) => `Exporter ${n}`,
-    demoBanner:
-      "Données d'exemple — rien n'est sauvegardé et l'export est désactivé tant que tu n'as pas lié un vrai dossier de projets.",
     scanning: "Scan de tes dossiers de projets…",
     noMatch: "Aucun son ne correspond",
     clearFilters: "Effacer les filtres",
