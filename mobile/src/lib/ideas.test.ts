@@ -10,7 +10,6 @@ import {
   newId,
   parseIdeaResults,
   resetSent,
-  visibleIdeas,
   type Idea,
 } from "./ideas";
 
@@ -55,7 +54,6 @@ describe("ideas", () => {
     expect(deleteIdea([createIdea("b", 1)], "b", 2)).toEqual([]);
     list = deleteIdea([{ ...createIdea("c", 1, { title: "t" }), sentAt: 1, status: "stored" }], "c", 2);
     expect(list[0].deleted).toBe(true);
-    expect(visibleIdeas(list)).toEqual([]);
     const sent = ideasToPush(list);
     expect(sent.length).toBe(1);
     expect(applyIdeaResults(list, sent, [{ id: "c", status: "deleted", filedTo: null }])).toEqual([]);

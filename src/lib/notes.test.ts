@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NOTE_CHARS, notePreview, setNote } from "./notes";
+import { MAX_NOTE_CHARS, setNote } from "./notes";
 
 describe("setNote", () => {
   it("keeps the text as typed, caps it, and removes blank notes", () => {
@@ -14,10 +14,3 @@ describe("setNote", () => {
   });
 });
 
-describe("notePreview", () => {
-  it("shows the first non-empty line, shortened", () => {
-    expect(notePreview("\n  \n[Verse 1]\nline")).toBe("[Verse 1]");
-    expect(notePreview(undefined)).toBe("");
-    expect(notePreview("a".repeat(100), 10)).toBe("aaaaaaaaa…");
-  });
-});

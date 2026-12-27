@@ -17,8 +17,3 @@ export function setNote(map: Record<string, string> | undefined, key: string, te
   return next;
 }
 
-/** The first non-empty line, for a collapsed preview. */
-export function notePreview(text: string | undefined, max = 80): string {
-  const line = (text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-}

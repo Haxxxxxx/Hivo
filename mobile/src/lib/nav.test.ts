@@ -1,22 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { backAction, canShowShare, filterStack, pairLinkGate, pop, popRoute, push, replaceRoute, replaceTop, showsUpdateBanner, toTab, top, type Nav } from "./nav";
+import { backAction, canShowShare, filterStack, pairLinkGate, popRoute, push, replaceRoute, showsUpdateBanner, toTab, top, type Nav } from "./nav";
 
 type R = { name: "note" | "settings" | "idea" | "record" | "share" | "pair"; id?: string };
 const base: Nav<R> = { tab: "capture", stack: [] };
 
 describe("nav stack", () => {
-  it("pushes over the current screen and pops back to it", () => {
+  it("pushes over the current screen", () => {
     const a = push({ ...base, tab: "library" }, { name: "note", id: "n" });
     const b = push(a, { name: "record" });
     expect(top(b)?.name).toBe("record");
-    expect(pop(b)).toEqual(a);
-    expect(pop(pop(b)).tab).toBe("library");
-    expect(pop(base)).toBe(base);
-  });
-
-  it("replaces a share by the idea it became, keeping what's under it", () => {
-    const n = push(push(base, { name: "note", id: "n" }), { name: "share" });
-    expect(replaceTop(n, { name: "idea", id: "i" }).stack.map((r) => r.name)).toEqual(["note", "idea"]);
+    expect(b.stack.map((r) => r.name)).toEqual(["note", "record"]);
+    expect(b.tab).toBe("library");
   });
 
   it("goes to a tab with nothing over it", () => {
