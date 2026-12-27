@@ -98,7 +98,7 @@ export function NoteScreen({ kind, id, onBack, onRecord, onIdea }: { kind: Kind;
   }
 
   // Save when leaving the screen, and before the app goes to the background
-  // (the last keystrokes wait 400 ms, or for the blur: review #7).
+  // (the last keystrokes wait 400 ms, or for the blur).
   useEffect(() => {
     const off = pendingSaves.register(save);
     return () => {

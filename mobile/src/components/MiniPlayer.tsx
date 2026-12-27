@@ -22,7 +22,7 @@ const SMALL_H = 108;
  */
 export function MiniPlayer({ videoId, onClose }: { videoId: string; onClose: () => void }) {
   const t = tr(T);
-  // Only messages signed with this player's key are read (review #18).
+  // Only messages signed with this player's key are read.
   const key = useMemo(() => playerKey(getRandomBytes), []);
   const page = useMemo(() => playerUrl(videoId, lang(), key), [videoId, key]);
   const watch = `https://www.youtube.com/watch?v=${videoId}`;

@@ -228,7 +228,7 @@ function persistExtrasSoon(): void {
 /** Saves ideas, the outbox and the binding, each in its own row. A row that
  * couldn't be read is never written over (read again first, then merged).
  * Never throws; true when ideas and the outbox are on disk now (a share's
- * copies may go only then: review #8). */
+ * copies may go only then). */
 export async function flushExtras(): Promise<boolean> {
   if (extrasTimer) clearTimeout(extrasTimer);
   extrasTimer = null;
@@ -442,7 +442,7 @@ export async function resetLocalCache(): Promise<void> {
   });
 }
 
-/** The code check waiting now; Cancel ends only this one (review #14). */
+/** The code check waiting now; Cancel ends only this one. */
 let confirmAttempt: { cancelled: boolean } | null = null;
 
 /** "Cancel" while waiting for the computer's confirmation: nothing is saved. */
@@ -512,7 +512,7 @@ async function markBound(deviceId: string): Promise<void> {
  * Throws when the pairing can't be saved (nothing changed then). */
 export async function pair(p: Pairing): Promise<void> {
   await cancelSync();
-  // In the save chain (review #13): a cache save queued before runs first
+  // In the save chain: a cache save queued before runs first
   // and can't write the old library back after it's cleared.
   await serial(async () => {
     const kept = carryOver(state.pairing, p, state.sync);
@@ -687,7 +687,7 @@ const LOOK_AWAKE_TAG = "hivo-looking";
 
 /**
  * Settings → "Look for my computer again", only when tapped (never on its
- * own: review #3). Its saved addresses first ("usual"), then every address
+ * own). Its saved addresses first ("usual"), then every address
  * of the Wi-Fi the phone is on now (else the saved hosts' networks), with
  * the same sealed hello as a sync. The screen stays on meanwhile; Cancel:
  * `cancelLook`. A sync follows when it answered. Null: not run (unpaired,
@@ -757,7 +757,7 @@ async function runOnce(pairing: Pairing, ctrl: AbortController): Promise<boolean
   };
   try {
     const client = createClient({ pairing, transport, random: getRandomBytes, now: Date.now, probe: probeTcp, signal: ctrl.signal, onBound: () => void markBound(pairing.deviceId) });
-    // Every answer is progress: a long upload that keeps sending isn't "stuck" (review #10).
+    // Every answer is progress: a long upload that keeps sending isn't "stuck".
     const call = async (path: string, payload: unknown): Promise<unknown> => {
       const res = await client(path, payload);
       if (current?.ctrl === ctrl) current.progressAt = Date.now();
@@ -797,7 +797,7 @@ async function runOnce(pairing: Pairing, ctrl: AbortController): Promise<boolean
     }
     const code: SyncErrorCode = e instanceof SyncError ? e.code : "server";
     again = false;
-    // No search of the network from here: only Settings → "Look for my computer again" does that (review #3).
+    // No search of the network from here: only Settings → "Look for my computer again" does that.
     if (current?.ctrl === ctrl) setState({ error: code, errorDetail: e instanceof Error ? e.message : String(e) });
     finish();
     await flush();

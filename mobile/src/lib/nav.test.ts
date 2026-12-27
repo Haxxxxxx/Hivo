@@ -59,7 +59,7 @@ describe("shares and the update banner", () => {
   });
 });
 
-describe("a screen pops only itself (review #2)", () => {
+describe("a screen pops only itself", () => {
   it("removes its own route, even when something was pushed over it", () => {
     const share: R = { name: "share" };
     const n = push(push(base, { name: "note" }), share);
@@ -83,7 +83,7 @@ describe("a screen pops only itself (review #2)", () => {
   });
 });
 
-describe("pairing links (review #2, #6, #14)", () => {
+describe("pairing links", () => {
   const free = { confirming: false, pairBusy: false, unreadable: false };
   it("waits while a take or a share is on screen", () => {
     expect(pairLinkGate(push(base, { name: "record" }), free)).toBe("wait");
@@ -103,7 +103,7 @@ describe("pairing links (review #2, #6, #14)", () => {
   });
 });
 
-describe("Back while a code is checked (review #4)", () => {
+describe("Back while a code is checked", () => {
   it("stays on the pair screen while busy; the code check is cancelled first", () => {
     expect(backAction(push(base, { name: "pair" }), { confirming: false, pairBusy: true })).toBe("ignore");
     expect(backAction(push(base, { name: "pair" }), { confirming: true, pairBusy: true })).toBe("cancel-pairing");
