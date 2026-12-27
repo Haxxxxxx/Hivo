@@ -22,7 +22,6 @@ This folder is its own project (own `package.json` and lockfile). The root
 | `app.json`, `app.config.js` | Expo config; the second derives the Android versionCode and the build's distribution (website or Play) |
 | `plugins/` | Config plugins (release signing) and the versionCode helper, with tests |
 | `src/update.ts`, `src/components/UpdateBanner.tsx` | Update check and banner (website builds only) |
-| `scripts/fake-desktop.mjs` | A stand-in desktop server with sample data, to try the app without the desktop |
 | `scripts/make-icons.py` | Redraws the app icons (Pillow) |
 
 ## Setup
@@ -136,18 +135,6 @@ the first time.
 
 Both must be on the same Wi-Fi. If the computer's firewall asks, allow Hivo's
 incoming connections.
-
-## Without the desktop
-
-```sh
-cd mobile
-node scripts/fake-desktop.mjs              # Simulator on this Mac (127.0.0.1)
-node scripts/fake-desktop.mjs 192.168.1.20 # a phone: use the Mac's Wi-Fi address
-```
-
-It prints a pairing link and serves sample prods, beats and songs. Type
-`edit some text` in its terminal to change a note "on the desktop" and try the
-conflict banner.
 
 ## How sync works
 
