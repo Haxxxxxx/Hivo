@@ -16,7 +16,7 @@ How Hivo goes from a personal monitor to a crew tool, with **all crew data store
 
 - **Supabase** (Ireland, `eu-west-1`) holds everything the crew shares: the database, sign-in, and live updates. You choose the region when the project is created, and it can't change afterwards.
 - **Web dashboard** is a **static app** (Vite + React, reusing the desktop app's code) hosted on Vercel. The browser talks **directly** to Supabase in Ireland, so **crew data never passes through Vercel's servers**. Vercel only serves the app's code, from its global CDN, like any static website.
-- **Server-side code**, if a later feature needs it (social publishing webhooks, distributor APIs), runs as Vercel Functions **pinned to Dublin (`dub1`)**, next to the database, in `vercel.json`. Functions default to the US (`iad1`) otherwise.
+- **Server-side code**, if a later feature needs it (distributor APIs, for example), runs as Vercel Functions **pinned to Dublin (`dub1`)**, next to the database, in `vercel.json`. Functions default to the US (`iad1`) otherwise.
 - **Desktop app** stays the source of truth for each member's own projects. FL files, audio and file paths never leave the computer. The optional AI features (Gemini text, Cloudflare cover concepts) are separate from crew sharing and send song facts and kit text to those providers, never audio, paths or track names; notes only if the user turns that on.
 
 ## What is shared, and what never is

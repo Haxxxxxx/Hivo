@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SyncError } from "./client";
 import { createIdea, dropEmptyIdeas, parseIdea } from "./ideas";
-import { HoldError, isDraft, KEEP_SENT_MS, keepDraft, MAX_CHUNK_BYTES, MAX_STUCK_OFFSETS, parseOutItem, pruneOut, resetOut, toSend, uploadItem, type OutItem, type UploadIO } from "./outbox";
+import { HoldError, KEEP_SENT_MS, keepDraft, MAX_CHUNK_BYTES, MAX_STUCK_OFFSETS, parseOutItem, pruneOut, resetOut, toSend, uploadItem, type OutItem, type UploadIO } from "./outbox";
 
 const item = (over: Partial<OutItem> = {}): OutItem => ({
   id: "it1",
@@ -66,7 +66,6 @@ describe("drafts (a take not kept yet)", () => {
     const kept = keepDraft(d, { title: "Hook idea", target: { kind: "beat", id: "b", title: "B" }, fileName: "Hook idea.m4a" });
     expect(kept).toMatchObject({ state: "waiting", title: "Hook idea", target: { id: "b" } });
     expect(kept.files[0].name).toBe("Hook idea.m4a");
-    expect(isDraft(d)).toBe(true);
     // Keep on something that isn't a draft changes nothing.
     expect(keepDraft(kept, { title: "x", target: null, fileName: "x.m4a" })).toBe(kept);
   });

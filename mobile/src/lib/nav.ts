@@ -11,12 +11,6 @@ export const top = <R extends { name: string }>(nav: Nav<R>): R | null => nav.st
 
 export const push = <R extends { name: string }>(nav: Nav<R>, r: R): Nav<R> => ({ ...nav, stack: [...nav.stack, r] });
 
-/** Removes the top route (nothing to remove: unchanged). */
-export const pop = <R extends { name: string }>(nav: Nav<R>): Nav<R> => (nav.stack.length === 0 ? nav : { ...nav, stack: nav.stack.slice(0, -1) });
-
-/** Replaces the top route (a share kept as an idea becomes that idea). */
-export const replaceTop = <R extends { name: string }>(nav: Nav<R>, r: R): Nav<R> => ({ ...nav, stack: [...nav.stack.slice(0, -1), r] });
-
 /** Back to a tab, with nothing pushed over it. */
 export const toTab = <R extends { name: string }>(nav: Nav<R>, tab: Tab): Nav<R> => ({ tab, stack: [] });
 

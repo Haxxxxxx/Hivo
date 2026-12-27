@@ -649,7 +649,12 @@ mod tests {
         // though the file on disk is "FabFilter Pro-Q 3.vst3".
         fs::write(vendor.join("Pro-Q 3.fst"), b"").unwrap();
 
-        let mut r = Resolver::new(None).with_user_data(Some(ud.clone()));
+        // Only FL's database counts here: `new` also indexes the plugin
+        // folders of the computer running the test (a real VST3/FabFilter
+        // folder made the vendor check below fail).
+        let mut r = Resolver::new(None);
+        r.installed_plugins.clear();
+        let mut r = r.with_user_data(Some(ud.clone()));
         let out = r.plugins(&[plug("Pro-Q 3")]);
         assert_eq!(out[0].installed, Some(true), "a plugin FL has scanned is owned");
 

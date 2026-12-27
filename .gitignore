@@ -5,11 +5,9 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-lerna-debug.log*
 
 node_modules
 dist
-dist-ssr
 *.local
 src-tauri/target/
 src-tauri/gen/
@@ -19,10 +17,6 @@ src-tauri/gen/
 !.vscode/extensions.json
 .idea
 .DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
 *.sw?
 .vercel
 .env*
@@ -30,7 +24,6 @@ src-tauri/gen/
 
 # Claude Design sync (generated)
 .ds-sync/
-ds-bundle/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules

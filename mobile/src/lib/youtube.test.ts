@@ -59,7 +59,7 @@ describe("the player page", () => {
     expect(navDecision(`https://www.youtube-nocookie.com/embed/${ID}`, true, PAGE)).toBe("external");
   });
 
-  it("knows its own page by origin, path and query, not the raw text (review #11)", () => {
+  it("knows its own page by origin, path and query, not the raw text", () => {
     expect(samePage(`${PAGE}#top`, PAGE)).toBe(true);
     expect(samePage(PAGE.replace("https://www.hi-vo.fr", "https://WWW.HI-VO.FR:443"), PAGE)).toBe(true);
     expect(navDecision(`${PAGE}#t`, true, PAGE)).toBe("allow");
@@ -95,7 +95,7 @@ describe("the player page", () => {
   });
 
   it("reads only the player page's own messages", () => {
-    // A frame that can't read the page's key (YouTube's, cross-origin) can't forge one (review #18).
+    // A frame that can't read the page's key (YouTube's, cross-origin) can't forge one.
     expect(parsePlayerMessage('{"hivo":1,"type":"error","code":150}', K)).toBeNull();
     expect(parsePlayerMessage(`{"hivo":1,"k":"${"0".repeat(32)}","type":"error","code":150}`, K)).toBeNull();
     expect(parsePlayerMessage('{"hivo":1,"k":"","type":"ready"}', "")).toBeNull();

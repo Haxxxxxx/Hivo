@@ -186,7 +186,7 @@ describe("loadAll", () => {
     expect(data.has(KEYS.legacyCache)).toBe(true);
   });
 
-  it("removes an unreadable old row once the new cache file is there and good (review #15)", async () => {
+  it("removes an unreadable old row once the new cache file is there and good", async () => {
     const file = cacheFileText(cache([item("s1")]));
     // The file exists: the old row isn't even read, but it's still dead weight.
     for (const edits of [JSON.stringify({ pending: {}, gone: {} }), null]) {
@@ -306,7 +306,7 @@ describe("pure helpers", () => {
   });
 });
 
-describe("ideas and edits in files (review #9)", () => {
+describe("ideas and edits in files", () => {
   const IDEAS = ROW_FILES[KEYS.ideas];
   const EDITS = ROW_FILES[KEYS.edits];
   const save = (kv: KV, ideas: Idea[], blocked = false) =>

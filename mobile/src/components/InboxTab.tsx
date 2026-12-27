@@ -105,7 +105,7 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
   useEffect(() => {
     if (playingId && playerStatus.didJustFinish) setPlayingId(null);
   }, [playerStatus.didJustFinish, playingId]);
-  // Library, a pushed screen or Back over it: the memo stops (it kept playing under the Library: review #5).
+  // Library, a pushed screen or Back over it: the memo stops (it kept playing under the Library).
   useEffect(() => {
     if (active || !playingId) return;
     player.pause();
