@@ -1,5 +1,5 @@
 // Syllables per line and a bar estimate from the BPM, for the note editor
-// (NOVEMBER-PLAN B3.2). Heuristics, not a dictionary: vowel groups, minus
+// (November 2026 plan, B3.2). Heuristics, not a dictionary: vowel groups, minus
 // the silent endings English and French have. Good to a syllable or so per
 // line, which is what writing to a beat needs.
 

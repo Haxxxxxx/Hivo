@@ -1,6 +1,6 @@
 # Hivo for the phone
 
-The phone half of phase B (docs/NOVEMBER-PLAN.md): an Expo (React Native,
+The phone half of phase B (the November 2026 plan): an Expo (React Native,
 TypeScript strict) app that pairs with the Hivo desktop app over the local
 Wi-Fi and lets you read and write notes on the desktop's **saved prods**,
 **beats** and **songs**. Nothing goes through a server: the phone talks to the

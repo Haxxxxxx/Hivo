@@ -1,6 +1,6 @@
 # Hivo (formerly FL Manager): Roadmap and status
 
-> Status as of **1 December 2026** (v0.8.3 released; next steps in [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)). Hard rules for any work: [GUARDRAILS.md](GUARDRAILS.md). This replaces the original vision document: the vision and principles are kept, and every feature now says where it stands. Written to be read aloud or pasted into a chat.
+> Status as of **1 December 2026** (v0.8.3 released; next steps in section 8). Hard rules for any work: [GUARDRAILS.md](GUARDRAILS.md). This replaces the original vision document: the vision and principles are kept, and every feature now says where it stands. Written to be read aloud or pasted into a chat.
 
 ---
 
@@ -10,7 +10,7 @@
 - **Releases.** **v0.8.3** is the latest (2026-11-29). Two releases shipped after 0.8.1: **0.8.2** (2026-11-26: Windows detection of FL, plugins and project folders outside the defaults; a plugin-folders section in Settings; folders whose projects are nested deeper than four levels; network shares pointed at the mapped drive; linking a DAW folder by hand when detection finds nothing) and **0.8.3** (separate pipelines, per-card colours, deleting a song, the Duplicates and Leftovers screens, tags across a selection, draggable side panels, and a crewmate's move no longer refiling your own board). Installers: Mac universal .dmg, Windows setup .exe and the Android APK from the website, and the Android app on **Google Play (Production since 2026-11-12)**. Installed apps update themselves (signed updates from the Supabase `releases` bucket); website APKs show an update banner; Play installs update through Play. A version tag builds everything on the self-hosted Mac; the release job can also upload the AAB to Play as an internal-testing draft once the service account is set up (`docs/PLAY-CONSOLE.md` §4).
 - **Release cadence:** no release per small fix. Fixes wait on `main` and ship together when a step is done; a patch release only for something that breaks installed apps.
 - **Phases.** Phase 0, 1a, 1b, 1c and 1d are built (checklist in section 7). One human item remains: the crew pitch (in progress, outside the repo).
-- **What's next: [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md).**
+- **What's next: section 8.** The November 2026 plan (`docs/NOVEMBER-PLAN.md`, now in git history) is finished except two backlog items:
   - **Parts A, A2 and B** are done (the mobile companion shipped through 0.7.x).
   - **Part C:** C1 (delete a crew, owner tools on the website), C4 (stage log and the Pace block) and C5 ("In your prods" in Downloads and AIFF) shipped. Left: **C2** (a guided stems export) and **C3** (per-distributor formats, waiting on the list of distributors the crew uses).
   - **Review round 4** (`docs/REVIEW-2026-11.md`): the BREAKS items and the most useful leftovers are fixed; smaller ones are listed there.
@@ -256,7 +256,7 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 - [x] Google Play listing live (0.8.0 in Production 2026-11-12, after open testing; Data safety and the foreground-service form filled)
 - [x] Windows installer run on a real PC (0.7.x on the owner's PC, 2026-11-09; phone pairing there needed the firewall fix, 0.7.1)
 
-**Mobile companion** (NOVEMBER-PLAN part B)
+**Mobile companion** (part B of the November 2026 plan)
 - [x] Desktop notes on saved prods, beats and songs (step 1)
 - [x] Phone sync over the local Wi-Fi, encrypted, nothing on the server (step 2)
 - [x] Android app: pairing, lists, offline notes, sync; pairing tested on a real phone (step 3)
@@ -268,7 +268,14 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 
 ## 8. Next steps
 
-The ordered list lives in **[NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)**: parts A, A2 and B are done; part C (the backlog) has C2 and C3 left. Update that file as items close, and tick section 7 here.
+What's left of the November 2026 plan (the plan itself is in git history; parts A, A2, B and C1, C4, C5 are done). Update this list as items close, and tick section 7.
+
+| Item | Size | What it is | Done when |
+|---|---|---|---|
+| **C2 stems, guided** | S | FL's command line renders the master only (checked), so Hivo can't export stems itself. Instead: an "Export stems" helper in the drawer opens the project and shows the 4 clicks in FL (File → Export → Split mixer tracks) with the song's stems folder ready; Hivo then detects the stems as it does today. | The helper gets a song from "no stems" to stems detected without leaving Hivo's instructions. |
+| **C3 per-distributor formats** | M per distributor | `src/lib/distributors.ts`: per distributor the fields, order, limits (title length, genres list, ISRC/UPC rules) and the file layout; the Launch Kit export gets a distributor picker; checks warn on a field that breaks a limit. Generic stays the default. | Needs the owner's answer first (below). |
+
+**Open question:** which distributors does the crew actually use (DistroKid, TuneCore, CD Baby, Amuse, Spinnup, Believe, Ditto, other)? Nothing starts on C3 before the list.
 
 ## 9. Notes for Claude Code
 
