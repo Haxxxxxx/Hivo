@@ -195,7 +195,7 @@ What the API can't do: the policy forms (Data safety, foreground service,
 content rating, target audience) stay in Play Console's web UI, and a draft
 can't roll out while one of them is incomplete.
 
-## 5. Going public (later, your call)
+## 5. Going public (done: Production since 2026-11-12, `PLAY_URL` set 2026-12-27)
 
 Closed testing → production needs Google's review, and new personal
 developer accounts must run a closed test with testers for 14 days first.
