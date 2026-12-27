@@ -277,12 +277,11 @@ What's left of the November 2026 plan (the plan itself is in git history; parts 
 
 **Open question:** which distributors does the crew actually use (DistroKid, TuneCore, CD Baby, Amuse, Spinnup, Believe, Ditto, other)? Nothing starts on C3 before the list.
 
-**Found during the December 2026 cleanup, not fixed (each needs a decision or more than a quick fix):**
-- **Plugin check counts folder names.** `Resolver::new` and `with_plugin_folders` (`src-tauri/src/resolve.rs`) index the name of every file and folder under the plugin folders, so a vendor folder such as `VST3/FabFilter` makes a plugin named "FabFilter" read as installed, and so does any stray file. Indexing only real plugin files (`.vst3`, `.dll`, `.clap`, `.component`) is the fix, but a VST2 plugin that only matches through its folder name would then read "not installed": check on real projects first.
-- **Phone app dependency audit.** `npm audit` in `mobile/` reports advisories in build tooling (cross-spawn critical, node-forge high, glob, minimatch, semver, terser moderate). CI audits the desktop and the website only. Fix with npm 11 (npm 10 rewrites the lockfile), then decide whether CI should audit `mobile/` too.
-- **Sample paths from Ableton and REAPER mix separators on Windows** (`C:\\song\\Audio/take.wav`). They resolve; it is only how they read.
-- **One audit advisory is ignored** (`.cargo/audit.toml`): RUSTSEC-2026-0724 in `zbus` 5.19, which comes from `tauri-plugin-opener` 2.7.0 and is Linux-only. Remove the ignore when the plugin moves to `zbus` 6.
-- **Database tests (pgTAP) were not run during the cleanup:** they need Docker and the Supabase CLI. CI runs them on the pull request.
+**Left from the December 2026 cleanup:**
+- **Three moderate advisories stay in the phone app's build tooling** (`minimatch` 10, through `@expo/fingerprint`): npm's only fix is Expo 52, a downgrade. They go when Expo moves to `minimatch` 11.0.8 or later. CI now audits `mobile/` at the same level as the desktop and the website (high and above).
+- **Expo went from 58.0.19 to 58.0.26** with that audit fix (the phone's type check and tests pass). No Android build was made since: try the APK from the next release on a phone before the Play rollout.
+- **One audit advisory is ignored** (`.cargo/audit.toml`): RUSTSEC-2026-0724 in `zbus` 5.19, which comes from `tauri-plugin-opener` 2.7.0 (still the newest 2.x on 2026-12-27) and is Linux-only. Remove the ignore when the plugin moves to `zbus` 6.
+- **Database tests (pgTAP) were only run by CI** during the cleanup: running them on a computer needs Docker and the Supabase CLI.
 
 ## 9. Notes for Claude Code
 
