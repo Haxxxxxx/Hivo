@@ -294,16 +294,34 @@ fn plugin_dirs() -> Vec<PathBuf> {
     dirs
 }
 
+/// What a plugin is on disk: a file, or a bundle folder (VST3, and every
+/// format on macOS).
+const PLUGIN_EXTENSIONS: [&str; 5] = ["vst3", "dll", "clap", "component", "vst"];
+
+/// Adds the plugins under `dir` to the index, by name without the extension.
+/// Only plugins count: the folders around them are vendors and categories
+/// ("VST3/FabFilter"), and indexing those names called a plugin named after
+/// its vendor installed. So did any other file left in the folder.
+fn index_plugins(dir: &Path, into: &mut HashSet<String>) {
+    for entry in WalkDir::new(dir).max_depth(4).into_iter().filter_map(|e| e.ok()) {
+        let is_plugin = entry
+            .path()
+            .extension()
+            .is_some_and(|e| PLUGIN_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)));
+        if !is_plugin {
+            continue;
+        }
+        if let Some(stem) = lower_file_stem(entry.path()) {
+            into.insert(stem);
+        }
+    }
+}
+
 impl Resolver {
     pub fn new(fl_studio_exe: Option<String>) -> Self {
         let mut installed_plugins = HashSet::new();
         for dir in plugin_dirs() {
-            for entry in WalkDir::new(dir).max_depth(4).into_iter().filter_map(|e| e.ok()) {
-                // .vst3 bundles are folders; .dll/.clap are files — take both.
-                if let Some(stem) = lower_file_stem(entry.path()) {
-                    installed_plugins.insert(stem);
-                }
-            }
+            index_plugins(&dir, &mut installed_plugins);
         }
         Self {
             factory_data: fl_studio_exe.and_then(|p| factory_data_dir(Path::new(&p))),
@@ -377,11 +395,7 @@ impl Resolver {
     /// without this they are reported missing on a project that uses them.
     pub fn with_plugin_folders(mut self, folders: &[PathBuf]) -> Self {
         for dir in folders {
-            for entry in WalkDir::new(dir).max_depth(4).into_iter().filter_map(|e| e.ok()) {
-                if let Some(stem) = lower_file_stem(entry.path()) {
-                    self.installed_plugins.insert(stem);
-                }
-            }
+            index_plugins(dir, &mut self.installed_plugins);
         }
         self
     }
@@ -604,6 +618,27 @@ mod tests {
 
     fn plug(name: &str) -> RawPlugin {
         RawPlugin { name: name.into(), vendor: None, path: Some("Z:\\gone\\Whatever_x64.dll".into()) }
+    }
+
+    #[test]
+    fn a_plugin_folder_counts_plugins_not_the_folders_around_them() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("flsm-plugdirs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let vendor = root.join("VST3").join("Acme Audio");
+        // A VST3 is a folder, a VST2 a file.
+        fs::create_dir_all(vendor.join("Glue Comp.vst3")).unwrap();
+        fs::write(vendor.join("Old Synth_x64.DLL"), b"").unwrap();
+        fs::write(vendor.join("Manual.pdf"), b"").unwrap();
+
+        let mut r = Resolver::new(None);
+        r.installed_plugins.clear();
+        let mut r = r.with_plugin_folders(&[root.clone()]);
+        let out = r.plugins(&[plug("Glue Comp"), plug("Old Synth_x64")]);
+        assert!(out.iter().all(|p| p.installed == Some(true)), "{out:?}");
+        let out = r.plugins(&[plug("Acme Audio"), plug("VST3"), plug("Manual")]);
+        assert!(out.iter().all(|p| p.installed == Some(false)), "{out:?}");
+        let _ = fs::remove_dir_all(&root);
     }
 
     /// A project written on a studio NAS records every sample under
