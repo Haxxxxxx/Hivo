@@ -2,8 +2,14 @@
 # `cargo audit --file src-tauri/Cargo.lock`).
 
 [advisories]
-# Nothing ignored. zip 4.x (RUSTSEC-2026-0367/0368/0369/0429) came in through
+# zip 4.x (RUSTSEC-2026-0367/0368/0369/0429) came in through
 # tauri-plugin-updater's default "zip" feature, which Hivo doesn't use (Mac
 # updates are .app.tar.gz, Windows updates the NSIS -setup.exe): the feature
 # is turned off in src-tauri/Cargo.toml, so zip 4.x is gone from the lockfile.
-ignore = []
+#
+# One ignored, to remove as soon as it can be:
+# RUSTSEC-2026-0724 (zbus 5.19, medium, 2026-12-26): fixed only in zbus 6.9,
+# and zbus comes from tauri-plugin-opener 2.7.0, the newest 2.x. Linux only
+# (D-Bus): Hivo ships for macOS and Windows, so no released build has it.
+# Remove this line when the opener plugin moves to zbus 6.
+ignore = ["RUSTSEC-2026-0724"]
