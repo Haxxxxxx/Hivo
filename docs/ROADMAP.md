@@ -155,7 +155,7 @@
 - Nothing written on the phone goes through Hivo's server.
 - APK on the website with an update banner; **live on Google Play in Production since 2026-11-12**. No iOS release for now (tested in the Simulator).
 
-### In progress (see [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md))
+### In progress
 
 - **The crew pitch (Phase 0).** Being written with Claude on the web, outside this repo: what problem it solves for the crew, what it looks like in six months, what you need from them, and the label questions to bring as questions, not answers.
 - ✅ **Google Play.** Live in Production (0.8.0, 2026-11-12). Data safety and the foreground-service (microphone) form filled; Play's edge-to-edge warning comes from React Native/AndroidX (recheck at the next Expo upgrade).
