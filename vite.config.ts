@@ -15,7 +15,7 @@ export default defineConfig(() => ({
   // `mobile/` tests don't match the bare `mobile/**` pattern, so a stale
   // worktree made `npm test` fail with dozens of errors from code that
   // isn't even on this branch.
-  test: { exclude: ["**/node_modules/**", "**/dist/**", "mobile/**", "**/.claude/**"] },
+  test: { setupFiles: ["./src/test-setup.ts"], exclude: ["**/node_modules/**", "**/dist/**", "mobile/**", "**/.claude/**"] },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
