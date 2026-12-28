@@ -4,9 +4,9 @@ Two ways to get Hivo running: **install a build** someone shared with you (5 min
 
 ## Option A — install a shared build
 
-**Easiest:** download the latest installer from the repo's **Releases** page on GitHub: `Hivo_<version>_x64-setup.exe` for Windows, the `.dmg` for macOS (universal: Apple Silicon and Intel). They're built in the cloud by `.github/workflows/release.yml` and already point at the crew server.
+**Easiest:** download the latest installer from the repo's **Releases** page on GitHub: `Hivo_<version>_x64-setup.exe` for Windows, the `.dmg` for macOS (universal: Apple Silicon and Intel). They're built by `.github/workflows/release.yml` (on the admin's Mac, see below) and already point at the crew server.
 
-To publish a new one: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) or run **Actions → Release builds → Run workflow**, then open **Releases**, check the draft and **Publish**. The crew server settings come from the repo variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions → Variables); `VITE_FEEDBACK_EMAIL` is the address behind the sidebar's "Report a bug or send feedback" button (the button is hidden when it's unset). Updates need two secrets: `TAURI_SIGNING_PRIVATE_KEY` (the updater signing key, generated once with `npm run tauri signer generate`; its public half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`) and `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API), used only to upload the installers and `latest.json` to the public `releases` bucket (created by the migration `20261024000000_releases_bucket.sql`, so run `supabase db push` once). The app checks `latest.json` on launch and from Settings → "Check for updates"; the website's `/download/mac` and `/download/windows` point at the bucket's `latest/` files.
+To publish a new one: push a version tag (`git tag v0.2.0 && git push origin v0.2.0`) or run **Actions → Release builds → Run workflow**, then open **Releases**, check the draft and **Publish**. The crew server settings come from the repo variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Settings → Secrets and variables → Actions → Variables); `VITE_FEEDBACK_EMAIL` is the address behind the sidebar's "Report a bug or send feedback" button (without the crew server settings; with them the button opens the in-app form). Updates need two secrets: `TAURI_SIGNING_PRIVATE_KEY` (the updater signing key, generated once with `npm run tauri signer generate`; its public half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`) and `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API), used only to upload the installers and `latest.json` to the public `releases` bucket (created by the migration `20261024000000_releases_bucket.sql`, so run `supabase db push` once). The app checks `latest.json` on launch and from Settings → "Check for updates"; the website's `/download/mac` and `/download/windows` point at the bucket's `latest/` files.
 
 Local builds are made with `npm run tauri build` (see below) and end up in `src-tauri/target/release/bundle/`. Since 0.5.0 a build also signs its updater artifacts, so it needs the signing key: `export TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/hivo.key)"` first (ask the crew admin for the key), or build without updater artifacts: `npm run tauri build -- --config '{"bundle":{"createUpdaterArtifacts":false}}'`.
 
@@ -37,7 +37,7 @@ Full details: [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 ### 2. Install and run
 
 ```bash
-git clone <repo-url> && cd FLstudio_management_pluggin
+git clone <repo-url> && cd <the cloned folder>
 npm ci                 # exact versions from package-lock.json
 npm run tauri dev      # first run compiles the Rust side — a few minutes, then fast
 ```
@@ -108,7 +108,7 @@ Installers are built on the admin's Mac, registered as this repo's GitHub Action
 - **Needs on the Mac:** Node, Rust (`rustup`, plus `cargo install cargo-xwin`), `brew install nsis llvm`. For the phone app (the workflow's `android` job): `brew install openjdk@17` (the workflow pins `/opt/homebrew/Cellar/openjdk@17/17.0.18`: update that path when Homebrew moves it) and the Android SDK in `~/Library/Android/sdk` (platform, build-tools, NDK, as Android Studio or `sdkmanager` installs them).
 - **Phone app signing secrets:** `ANDROID_UPLOAD_KEYSTORE_BASE64` (`base64 -i upload.jks | pbcopy`), `ANDROID_UPLOAD_KEYSTORE_PASSWORD` (store and key password, the same), `ANDROID_UPLOAD_KEY_ALIAS`. Keep the keystore and its password backed up outside the repo: the website APK can only be updated by an APK signed with the same key.
 - **The runner** lives in `~/actions-runner-hivo` and runs as a background service. Stop it: `cd ~/actions-runner-hivo && ./svc.sh stop`. Start it: `./svc.sh start`. Remove it: `./svc.sh uninstall`, then `./config.sh remove` (with a removal token from the repo's Settings → Actions → Runners).
-- Only use a self-hosted runner on a **private** repo: on a public one, anyone's pull request could run code on the Mac.
+- The repo is public, so pull requests must never reach the Mac: CI runs on GitHub-hosted runners only, and only the tag-triggered release workflow uses the self-hosted one (see the comments at the top of both workflows).
 
 ## Where your data lives
 
@@ -127,7 +127,7 @@ Stages, tags, notes, releases, people and settings are Hivo's own data. FL Studi
 | `Cannot find module @tauri-apps/cli-<platform>` | `node_modules` came from another OS: delete it and run `npm ci` again. |
 | `linker 'cc' not found` / MSVC errors | Install the system prerequisites above (Xcode CLT / VS Build Tools). |
 | Dashboard says "No songs found yet" | The linked folder has no `.flp` files. Check **Settings → Project folders**. |
-| A plugin shows as "not installed" but it is | The app checks the standard VST3/CLAP/VST/AU folders (system and user). Plugins in a custom folder aren't seen yet. |
+| A plugin shows as "not installed" but it is | The app checks the standard VST3/CLAP/VST/AU folders (system and user). For plugins in a custom folder, add it in Settings (plugin folders). |
 | Songs from a friend show samples as missing | They really are missing on this computer. Use **Package** on the sender's machine to zip the song with its samples. |
 
 ## Known limits (macOS)

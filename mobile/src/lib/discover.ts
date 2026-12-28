@@ -1,6 +1,6 @@
 // The computer's address changed (DHCP gave it another one, a new router):
 // every saved host fails. Only when the user taps Settings → "Look for my
-// computer again" (never on its own: review #3), the phone asks the saved
+// computer again" (never on its own), the phone asks the saved
 // addresses first, then each address of the /24 network it's on now (else
 // of the saved hosts' /24 networks) for a sealed /v1/hello, a few at a
 // time. Only the paired computer can answer one (the answer is opened with

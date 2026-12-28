@@ -550,7 +550,11 @@ fn absolutize(raw: &str, dir: &Path) -> String {
     if looks_absolute {
         raw.to_string()
     } else {
-        dir.join(raw).to_string_lossy().to_string()
+        // Part by part: the project writes "Audio/take.wav" whatever the
+        // computer, and a plain join left that "/" after Windows' "\".
+        let mut joined = dir.to_path_buf();
+        joined.extend(Path::new(raw).components());
+        joined.to_string_lossy().to_string()
     }
 }
 
@@ -1003,7 +1007,11 @@ mod tests {
         assert_eq!(m.mixer_names, vec!["Lead Vox - Ana", "808"]);
         let names: Vec<_> = m.plugins.iter().map(|p| (p.name.as_str(), p.vendor.as_deref())).collect();
         assert_eq!(names, vec![("Serum", Some("Xfer Records")), ("ReaComp", Some("Cockos"))]);
-        assert_eq!(m.samples, vec!["/music/Night Run/Audio/vox take 1.wav"]);
+        // One separator all the way, the computer's own.
+        let dir = Path::new("/music/Night Run");
+        assert_eq!(m.samples[0], dir.join("Audio").join("vox take 1.wav").to_string_lossy());
+        assert_eq!(m.samples[0].replace('\\', "/"), "/music/Night Run/Audio/vox take 1.wav");
+        assert_eq!(m.samples.len(), 1);
     }
 
     #[test]
@@ -1062,7 +1070,8 @@ mod tests {
 </LiveSet></Ableton>"#;
         let m = parse_als(xml, Path::new("/p")).unwrap();
         assert_eq!(m.tempo_bpm, Some(92.5));
-        assert_eq!(m.samples, vec!["/p/Samples/Imported/kick.wav"]);
+        assert_eq!(m.samples[0].replace('\\', "/"), "/p/Samples/Imported/kick.wav");
+        assert_eq!(m.samples.len(), 1);
     }
 
     #[test]

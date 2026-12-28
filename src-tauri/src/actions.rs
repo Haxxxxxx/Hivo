@@ -1464,6 +1464,7 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
     }
 
+    #[cfg(unix)]
     #[test]
     fn an_unreadable_folder_counts_as_holding_a_song() {
         use std::fs;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectInfo, SongMeta, SongStatus, Workspace } from "../types";
-import { activeBoard, addBoard, addColumn, boardOfSong, canRemoveColumn, cardMoves, COLUMN_COLORS, columnColor, columnOf, columnTint, crewMovedAway, DEFAULT_BOARD_ID, defaultPipeline, dropTakesSong, filterSongs, flatRows, groupSongs, moveCard, moveCardFromBoard, moveColumn, moveSongToBoard, pipelineEmptyState, recolorColumn, recolorSong, removeBoard, removeColumn, renameBoard, renameColumn, resolveBoards, resolvePipeline, setActiveBoard, sortRows, stageColor } from "./pipeline";
+import { activeBoard, addBoard, addColumn, boardOfSong, canRemoveColumn, cardMoves, COLUMN_COLORS, columnColor, columnOf, columnTint, crewMovedAway, DEFAULT_BOARD_ID, defaultPipeline, dropTakesSong, filterSongs, groupSongs, moveCard, moveCardFromBoard, moveColumn, moveSongToBoard, pipelineEmptyState, recolorColumn, recolorSong, removeBoard, removeColumn, renameBoard, renameColumn, resolveBoards, resolvePipeline, setActiveBoard, sortBy, stageColor } from "./pipeline";
+import { lastSaveMs } from "./songs";
 
 const NOW = Date.UTC(2026, 9, 14);
 const song = (name: string, daysAgo = 1, bpm: number | null = null) =>
@@ -52,7 +53,7 @@ describe("pipeline model", () => {
     const w = renameColumn(ws({ "/p/A.flp": { status: "production" } }), "production", "Studio");
     const groups = groupSongs(all, w);
     expect(groups[2].column.name).toBe("Studio");
-    expect(flatRows(groups).find((r) => r.song.name === "A")!.column.name).toBe("Studio");
+    expect(groups.flatMap((g) => g.songs.map((song) => ({ song, column: g.column }))).find((r) => r.song.name === "A")!.column.name).toBe("Studio");
     expect(renameColumn(w, "production", "   ")).toBe(w);
   });
 
@@ -140,10 +141,12 @@ describe("pipeline model", () => {
     const w = ws({ "/p/A.flp": { status: "creation", tags: ["dark"] }, "/p/B.flp": { status: "prep", key: "Am" } });
     expect(filterSongs(all, w, "#dark").map((s) => s.name)).toEqual(["A"]);
     expect(filterSongs(all, w, "am").map((s) => s.name)).toEqual(["B"]);
-    const rows = flatRows(groupSongs(all, w));
+    let i = 0;
+    const rows = groupSongs(all, w).flatMap((g) => g.songs.map((song) => ({ song, boardIndex: i++ })));
+    const fields = (r: (typeof rows)[number]) => ({ name: r.song.name, saved: lastSaveMs(r.song), bpm: r.song.tempoBpm, key: w.songs[r.song.path]?.key ?? "", boardIndex: r.boardIndex });
     expect(rows.map((r) => r.song.name)).toEqual(["C", "A", "B"]);
-    expect(sortRows(rows, "name", -1, w).map((r) => r.song.name)).toEqual(["C", "B", "A"]);
-    expect(sortRows(rows, "saved", -1, w).map((r) => r.song.name)).toEqual(["A", "B", "C"]);
+    expect(sortBy(rows, fields, "name", -1).map((r) => r.song.name)).toEqual(["C", "B", "A"]);
+    expect(sortBy(rows, fields, "saved", -1).map((r) => r.song.name)).toEqual(["A", "B", "C"]);
     expect(groupSongs(all, w).map((g) => g.songs.map((s) => s.name)).flat()).toEqual(["C", "A", "B"]);
   });
 

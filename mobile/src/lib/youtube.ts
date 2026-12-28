@@ -58,7 +58,7 @@ const PLAYER_KEY = /^[0-9a-f]{32}$/;
  * `playerUrl`: embed.js signs its messages with it. The bridge reaches every
  * frame (Android) and the message's url is the top page's whatever frame
  * sent it, so a frame that can't read the top page's address (YouTube's,
- * cross-origin) can't make a message the app takes. Review #18. */
+ * cross-origin) can't make a message the app takes. */
 export function playerKey(random: (n: number) => Uint8Array): string {
   return Array.from(random(16), (b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -68,7 +68,7 @@ export const PLAYER_LOAD_TIMEOUT_MS = 15_000;
 
 /** The same page as `page`: origin, path and query compared, not the raw
  * text (a fragment or the browser's own normalising doesn't make it another
- * page; another path or video does). Review #11. */
+ * page; another path or video does). */
 export function samePage(url: string, page: string): boolean {
   try {
     const a = new URL(url);

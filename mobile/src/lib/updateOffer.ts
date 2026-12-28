@@ -1,4 +1,4 @@
-// The update the banner offers, remembered for the whole app run (review #1):
+// The update the banner offers, remembered for the whole app run:
 // the banner is mounted twice (the tabs and Settings) and remounts after any
 // pushed screen, while the check itself runs at most once a day. So the
 // found update lives here, not in the banner, until "Later" or "Download".

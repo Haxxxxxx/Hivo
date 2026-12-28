@@ -1,7 +1,7 @@
 import type { Album, SongMeta } from "../types";
 
 // Release dates for the Launch Kit and the Calendar, in one place so both
-// say the same thing (docs/REVIEW-2026-11.md B9, B10).
+// say the same thing (the November 2026 review, B9 and B10).
 //
 // Rules:
 // - A song on a dated release takes the release's date. A date pinned on the

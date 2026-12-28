@@ -139,10 +139,14 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: web
         run: npm audit --audit-level=high
+      - name: npm audit (phone)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        run: npm audit --audit-level=high
       - name: Lockfiles only pull from the npm registry
         if: ${{ !cancelled() }}
         run: |
-          bad=$(grep -hoE '"resolved": "[^"]+"' package-lock.json web/package-lock.json | grep -v '"https://registry.npmjs.org/' || true)
+          bad=$(grep -hoE '"resolved": "[^"]+"' package-lock.json web/package-lock.json mobile/package-lock.json | grep -v '"https://registry.npmjs.org/' || true)
           if [ -n "$bad" ]; then echo "::error::Non-registry package sources:"; echo "$bad"; exit 1; fi
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable

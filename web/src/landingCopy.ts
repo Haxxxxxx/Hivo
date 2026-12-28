@@ -129,7 +129,7 @@ const en: LandingCopy = {
   },
   status: {
     version: "Version {version}",
-    date: "November 2026",
+    date: "December 2026",
     title: "Where it's at.",
     lead: "Built with and for one crew. Here's what works, what doesn't yet, and what's next.",
     ready: "Ready",
@@ -147,7 +147,7 @@ const en: LandingCopy = {
       "The Mac app isn't notarized by Apple and the Windows app isn't signed yet: a one-time security prompt on first launch",
     ],
     next: "On the list",
-    nextItems: ["Plugin checks for every DAW", "The release calendar in Google or Apple Calendar", "Posting snippets and captions to socials from the Launch Kit"],
+    nextItems: ["Plugin checks for every DAW", "The release calendar in Google or Apple Calendar"],
     labels: ["Ready", "Limit", "Next"],
   },
   faq: {
@@ -286,7 +286,7 @@ const fr: LandingCopy = {
   },
   status: {
     version: "Version {version}",
-    date: "novembre 2026",
+    date: "décembre 2026",
     title: "Où on en est.",
     lead: "Fait avec et pour un crew. Voici ce qui marche, ce qui ne marche pas encore, et la suite.",
     ready: "Prêt",
@@ -304,7 +304,7 @@ const fr: LandingCopy = {
       "L'appli Mac n'est pas encore notariée par Apple et l'appli Windows pas encore signée : un avertissement de sécurité la première fois",
     ],
     next: "Prévu",
-    nextItems: ["Vérifier les plugins pour tous les DAWs", "Le calendrier des sorties dans Google ou Apple Calendar", "Publier les extraits et les textes sur les réseaux depuis le Launch Kit"],
+    nextItems: ["Vérifier les plugins pour tous les DAWs", "Le calendrier des sorties dans Google ou Apple Calendar"],
     labels: ["Prêt", "Limite", "Prévu"],
   },
   faq: {

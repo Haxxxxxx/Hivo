@@ -423,7 +423,7 @@ export function songShape(songs: ProjectInfo[], ws: Workspace, now = Date.now())
   };
 }
 
-// ---- 6. Pace (NOVEMBER-PLAN C4) ----
+// ---- 6. Pace (November 2026 plan, C4) ----
 
 /** A song in its current stage much longer than usual for you. */
 export interface RunningLong {

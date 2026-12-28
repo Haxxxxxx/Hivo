@@ -19,7 +19,7 @@ describe("onForeground", () => {
     expect(onForeground({ ...base, syncing: true, progressAt: 0 }, STUCK_SYNC_MS + 1)).toBe("restart");
   });
 
-  it("a long upload that keeps moving is never cut on a return (review #10)", () => {
+  it("a long upload that keeps moving is never cut on a return", () => {
     // Started 10 minutes ago, a chunk went 5 s ago.
     const startedAt = 0;
     const now = 10 * 60_000;
