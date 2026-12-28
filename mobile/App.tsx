@@ -96,7 +96,7 @@ export default function App() {
     setPairBusyState(v);
   };
   const [pairError, setPairError] = useState<PairError | null>(null);
-  /** A pairing link that arrived during a take or a share: opened once that screen is left (review #2). */
+  /** A pairing link that arrived during a take or a share: opened once that screen is left. */
   const [pendingLink, setPendingLink] = useState<string | null>(null);
   const [justPaired, setJustPaired] = useState<string | null>(null);
   /** Cancelled on the phone: the code check hides at once (the wait ends at its next poll). */
@@ -147,7 +147,7 @@ export default function App() {
   }
 
   /** Leaves a screen; says what was kept. `r`: the caller's own route, popped
-   * wherever it is (a link may have pushed something over it: review #2);
+   * wherever it is (a link may have pushed something over it);
    * none (hardware Back), the top one. Already gone: nothing happens. */
   function popScreen(r?: Route) {
     const cur = navRef.current;
@@ -198,7 +198,7 @@ export default function App() {
         Alert.alert(c().replaceFailedTitle(opts.replacing), err.newCode ? `${err.text}\n\n${tr(T).pairNewCode}` : err.text);
         return;
       }
-      // Never on a screen that's gone (review #4): the pair screen shows it, else a toast.
+      // Never on a screen that's gone: the pair screen shows it, else a toast.
       if (top(navRef.current)?.name === "pair") setPairError(err);
       else showToast(err.text);
     };
@@ -241,7 +241,7 @@ export default function App() {
    * the pairing (the computer's address changed, or another computer);
    * unsynced note edits are carried over. A link that can't pair says why.
    * Never over a take or a share (it waits for them), never while a pairing
-   * is checked or the saved one can't be read (review #2, #6, #14). */
+   * is checked or the saved one can't be read. */
   function pairFromLink(url: string | null | undefined): void {
     if (!url || !/^hivo:\/\/pair/i.test(url.trim())) return;
     const t = tr(T);
@@ -329,7 +329,7 @@ export default function App() {
           })
           .catch(() => setCopying(false));
       } else if (st === "background" || st === "inactive") {
-        // The editors' last keystrokes first (debounced there), then to disk (review #7).
+        // The editors' last keystrokes first (debounced there), then to disk.
         pendingSaves.runAll();
         void flush();
         void flushExtras();
@@ -392,7 +392,7 @@ export default function App() {
 
   function onTab(tab: Tab) {
     if (tab === "capture" && nav.tab === "capture") capture.current?.scrollToTop();
-    // A memo playing in Capture stops when Capture goes (review #5).
+    // A memo playing in Capture stops when Capture goes.
     if (tab !== "capture") capture.current?.stopPlayback();
     releaseFocus();
     setNav((n) => toTab(n, tab));
@@ -448,7 +448,7 @@ export default function App() {
               <PairingUnreadable />
             </View>
           );
-        // Back waits while a code is checked: its answer shows here (review #4).
+        // Back waits while a code is checked: its answer shows here.
         return <PairScreen busy={pairBusy} error={pairError} onSubmit={submitPairing} onClearError={() => setPairError(null)} onBack={() => !pairBusyRef.current && popScreen(r)} />;
     }
   }

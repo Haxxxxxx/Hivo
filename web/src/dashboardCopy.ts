@@ -85,7 +85,6 @@ export const W = dict(
     makeOwner: "Make owner",
     makeOwnerConfirm: (name: string) => `Make ${name} the owner? Click again`,
     renameTitle: "Crew name",
-    rename: "Rename",
     save: "Save",
     deleteTitle: "Delete this crew",
     deleteWhat: (crew: string, n: number) =>
@@ -191,7 +190,6 @@ export const W = dict(
     makeOwner: "Nommer propriétaire",
     makeOwnerConfirm: (name: string) => `Nommer ${name} propriétaire${NB}? Reclique`,
     renameTitle: "Nom du crew",
-    rename: "Renommer",
     save: "Enregistrer",
     deleteTitle: "Supprimer ce crew",
     deleteWhat: (crew: string, n: number) =>

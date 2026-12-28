@@ -1,7 +1,7 @@
 // Text typed in an editor waits a moment before it's saved (the idea and
 // note editors debounce every keystroke). When the app goes to the
 // background, those last keystrokes must reach the store before it's saved
-// to disk, or a kill loses them (review #7). Each open editor registers how
+// to disk, or a kill loses them. Each open editor registers how
 // to save what it holds; App.tsx runs them all, then flushes the store.
 
 export type PendingSaves = {

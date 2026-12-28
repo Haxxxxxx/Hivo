@@ -19,7 +19,7 @@ describe("candidates", () => {
     expect(networksOf(["10.0.0.5", "8.8.8.8", "10.0.0.9", "192.168.1.2"])).toEqual(["10.0.0", "192.168.1"]);
   });
 
-  it("scans only the phone's own network when the phone knows it (review #3)", () => {
+  it("scans only the phone's own network when the phone knows it", () => {
     // The computer was at 192.168.1.20; the phone is now on 10.0.2.x (another Wi-Fi).
     const c = candidates(["192.168.1.20"], ["10.0.2.16"]);
     expect(c).toHaveLength(253);
@@ -66,7 +66,7 @@ describe("rediscover", () => {
   });
 });
 
-describe("look for my computer again (review #3, #19)", () => {
+describe("look for my computer again", () => {
   const saved = ["192.168.1.20", "192.168.1.30"];
   type Io = Parameters<typeof lookAgain>[1];
   const io = (over: Partial<Io> & { answers?: (h: string, p: LookPhase) => boolean; phone?: string[] }): { io: Io; asked: [string, LookPhase][]; progress: LookProgress[] } => {

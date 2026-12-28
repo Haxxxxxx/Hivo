@@ -15,7 +15,6 @@ import { currentUiLang, setUiLang, uiLang, type UiLang } from "../lib/crewMessag
 // French: casual "tu", the landing page's words (docs/I18N.md).
 
 export type Lang = UiLang;
-export type UiLanguageSetting = "system" | "fr" | "en";
 
 export function resolveLang(setting: string | undefined): Lang {
   return setting === "fr" || setting === "en" ? setting : uiLang();

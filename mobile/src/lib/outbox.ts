@@ -425,7 +425,6 @@ export const resetOut = (items: OutItem[]): OutItem[] =>
     .filter((i) => i.files.length > 0 && !i.purged)
     .map((i) => ({ ...i, state: i.state === "draft" ? "draft" : "waiting", error: null, sentBytes: 0, status: null, filedTo: null, sentAt: null, files: i.files.map((f) => ({ ...f, done: false })) }));
 
-export const isDraft = (i: OutItem): boolean => i.state === "draft";
 
 /** Keep on a draft take: named (the file's name follows: `fileName`), aimed, and queued. */
 export function keepDraft(item: OutItem, init: { title: string; target: IdeaTarget | null; fileName: string }): OutItem {

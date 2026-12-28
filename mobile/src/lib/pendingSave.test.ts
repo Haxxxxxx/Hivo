@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createPendingSaves } from "./pendingSave";
 
-describe("pending editor saves (review #7)", () => {
+describe("pending editor saves", () => {
   it("runs every open editor's save, not the ones that closed", () => {
     const p = createPendingSaves();
     const ran: string[] = [];

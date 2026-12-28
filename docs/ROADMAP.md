@@ -1,6 +1,6 @@
 # Hivo (formerly FL Manager): Roadmap and status
 
-> Status as of **1 December 2026** (v0.8.3 released; next steps in [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)). Hard rules for any work: [GUARDRAILS.md](GUARDRAILS.md). This replaces the original vision document: the vision and principles are kept, and every feature now says where it stands. Written to be read aloud or pasted into a chat.
+> Status as of **1 December 2026** (v0.8.3 released; next steps in section 8). Hard rules for any work: [GUARDRAILS.md](GUARDRAILS.md). This replaces the original vision document: the vision and principles are kept, and every feature now says where it stands. Written to be read aloud or pasted into a chat.
 
 ---
 
@@ -10,10 +10,10 @@
 - **Releases.** **v0.8.3** is the latest (2026-11-29). Two releases shipped after 0.8.1: **0.8.2** (2026-11-26: Windows detection of FL, plugins and project folders outside the defaults; a plugin-folders section in Settings; folders whose projects are nested deeper than four levels; network shares pointed at the mapped drive; linking a DAW folder by hand when detection finds nothing) and **0.8.3** (separate pipelines, per-card colours, deleting a song, the Duplicates and Leftovers screens, tags across a selection, draggable side panels, and a crewmate's move no longer refiling your own board). Installers: Mac universal .dmg, Windows setup .exe and the Android APK from the website, and the Android app on **Google Play (Production since 2026-11-12)**. Installed apps update themselves (signed updates from the Supabase `releases` bucket); website APKs show an update banner; Play installs update through Play. A version tag builds everything on the self-hosted Mac; the release job can also upload the AAB to Play as an internal-testing draft once the service account is set up (`docs/PLAY-CONSOLE.md` §4).
 - **Release cadence:** no release per small fix. Fixes wait on `main` and ship together when a step is done; a patch release only for something that breaks installed apps.
 - **Phases.** Phase 0, 1a, 1b, 1c and 1d are built (checklist in section 7). One human item remains: the crew pitch (in progress, outside the repo).
-- **What's next: [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md).**
+- **What's next: section 8.** The November 2026 plan (`docs/NOVEMBER-PLAN.md`, now in git history) is finished except two backlog items:
   - **Parts A, A2 and B** are done (the mobile companion shipped through 0.7.x).
   - **Part C:** C1 (delete a crew, owner tools on the website), C4 (stage log and the Pace block) and C5 ("In your prods" in Downloads and AIFF) shipped. Left: **C2** (a guided stems export) and **C3** (per-distributor formats, waiting on the list of distributors the crew uses).
-  - **Review round 4** (`docs/REVIEW-2026-11.md`): the BREAKS items and the most useful leftovers are fixed; smaller ones are listed there.
+  - **Review round 4** (`docs/REVIEW-2026-11.md`): the BREAKS items and the most useful leftovers are fixed; what is still open is listed there (the full review is in git history).
 - **On `main`, not released yet (2026-12-01):** three fixes to the same assumption — that a library is a flat `Projects/<Song>/` folder.
   - **#250:** the scan no longer loses songs in a nested tree. A folder named `Backup`, `User Library` or `Templates` ANYWHERE above a song used to take it out of the library without a word; FL, Ableton and REAPER mixdowns in a `Rendered/` folder now count; the export folder is read six levels deep instead of three; samples are looked for five levels inside the song's folder instead of three.
   - **#251:** the Leftovers screen finds orphaned folders below the first level. It could only ever see direct children of a linked folder, so it found nothing for anyone whose folders are nested — the case it exists for. A security review of the fix caught it offering a LIVE song's vocal takes for deletion when the project sat in a subfolder; that and three more holes are closed, each with a test.
@@ -85,7 +85,7 @@
 **Seeing the whole picture**
 - **Several pipelines**, each with its own columns and colours: tabs switch between them, a card can be dragged from one to another, and hovering a tab mid-drag opens it so the card can be dropped in a chosen column. Each card can be given its own colour and shade, with a legend for what the dots on a card mean.
 - **Pipeline** in three views over one model: board, list and table. Rename, add, remove and reorder columns; each column sits on a stage (Creation, Production, Prep, Release, Promotion), so the crew always sees the stage. Hand-sorted cards, one shared filter; the table sorts on its own without touching the board.
-- **Dashboard:** a customizable bento (reorder, hide, add, resize; two views per block): song counts, studio activity, stalled songs (no save in 21+ days), the next release, who's on what (in a crew), a health check (missing plugins or samples), a Me / Crew switch. Five optional "tendency" blocks (tempo & key, working hours, your sound, collaborators, song shape), personal only.
+- **Dashboard:** a customizable bento (reorder, hide, add, resize; two views per block): song counts, studio activity, stalled songs (no save in 21+ days), the next release, who's on what (in a crew), a health check (missing plugins or samples), a Me / Crew switch. Six optional "tendency" blocks (tempo & key, working hours, your sound, collaborators, song shape, pace), personal only.
 - Releases (EPs, albums) with their track lists, and a release calendar with readiness checks.
 - **People:** credits, splits and pitches; **Look up profiles** finds a person's Spotify, Apple Music, Deezer, YouTube, socials… with the IDs distributors ask for (MusicBrainz, Deezer, iTunes; Spotify with free app credentials). Stored locally, never shared.
 
@@ -155,7 +155,7 @@
 - Nothing written on the phone goes through Hivo's server.
 - APK on the website with an update banner; **live on Google Play in Production since 2026-11-12**. No iOS release for now (tested in the Simulator).
 
-### In progress (see [NOVEMBER-PLAN.md](NOVEMBER-PLAN.md))
+### In progress
 
 - **The crew pitch (Phase 0).** Being written with Claude on the web, outside this repo: what problem it solves for the crew, what it looks like in six months, what you need from them, and the label questions to bring as questions, not answers.
 - ✅ **Google Play.** Live in Production (0.8.0, 2026-11-12). Data safety and the foreground-service (microphone) form filled; Play's edge-to-edge warning comes from React Native/AndroidX (recheck at the next Expo upgrade).
@@ -256,7 +256,7 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 - [x] Google Play listing live (0.8.0 in Production 2026-11-12, after open testing; Data safety and the foreground-service form filled)
 - [x] Windows installer run on a real PC (0.7.x on the owner's PC, 2026-11-09; phone pairing there needed the firewall fix, 0.7.1)
 
-**Mobile companion** (NOVEMBER-PLAN part B)
+**Mobile companion** (part B of the November 2026 plan)
 - [x] Desktop notes on saved prods, beats and songs (step 1)
 - [x] Phone sync over the local Wi-Fi, encrypted, nothing on the server (step 2)
 - [x] Android app: pairing, lists, offline notes, sync; pairing tested on a real phone (step 3)
@@ -268,7 +268,20 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 
 ## 8. Next steps
 
-The ordered list lives in **[NOVEMBER-PLAN.md](NOVEMBER-PLAN.md)**: parts A and A2 are done; part B step 4 is next, then part C (the backlog). Update that file as items close, and tick section 7 here.
+What's left of the November 2026 plan (the plan itself is in git history; parts A, A2, B and C1, C4, C5 are done). Update this list as items close, and tick section 7.
+
+| Item | Size | What it is | Done when |
+|---|---|---|---|
+| **C2 stems, guided** | S | FL's command line renders the master only (checked), so Hivo can't export stems itself. Instead: an "Export stems" helper in the drawer opens the project and shows the 4 clicks in FL (File → Export → Split mixer tracks) with the song's stems folder ready; Hivo then detects the stems as it does today. | The helper gets a song from "no stems" to stems detected without leaving Hivo's instructions. |
+| **C3 per-distributor formats** | M per distributor | `src/lib/distributors.ts`: per distributor the fields, order, limits (title length, genres list, ISRC/UPC rules) and the file layout; the Launch Kit export gets a distributor picker; checks warn on a field that breaks a limit. Generic stays the default. | Needs the owner's answer first (below). |
+
+**Open question:** which distributors does the crew actually use (DistroKid, TuneCore, CD Baby, Amuse, Spinnup, Believe, Ditto, other)? Nothing starts on C3 before the list.
+
+**Left from the December 2026 cleanup:**
+- **Three moderate advisories stay in the phone app's build tooling** (`minimatch` 10, through `@expo/fingerprint`): npm's only fix is Expo 52, a downgrade. They go when Expo moves to `minimatch` 11.0.8 or later. CI now audits `mobile/` at the same level as the desktop and the website (high and above).
+- **Expo went from 58.0.19 to 58.0.26** with that audit fix (the phone's type check and tests pass). No Android build was made since: try the APK from the next release on a phone before the Play rollout.
+- **One audit advisory is ignored** (`.cargo/audit.toml`): RUSTSEC-2026-0724 in `zbus` 5.19, which comes from `tauri-plugin-opener` 2.7.0 (still the newest 2.x on 2026-12-27) and is Linux-only. Remove the ignore when the plugin moves to `zbus` 6.
+- **Database tests (pgTAP) were only run by CI** during the cleanup: running them on a computer needs Docker and the Supabase CLI.
 
 ## 9. Notes for Claude Code
 

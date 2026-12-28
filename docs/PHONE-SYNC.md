@@ -1,6 +1,6 @@
 # Hivo phone sync, v1 (contract for the desktop server and the phone app)
 
-Scope v1 (phase B steps 2-3, docs/NOVEMBER-PLAN.md): the phone pairs with the
+Scope v1 (phase B steps 2-3 of the November 2026 plan): the phone pairs with the
 desktop over the local Wi-Fi, lists the desktop's **saved prods, beats and
 songs**, and reads/writes **notes** on each. Nothing goes through Hivo's
 server or any cloud (user decision 2026-10-25). Not in v1: BandLab share,

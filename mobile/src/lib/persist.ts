@@ -3,7 +3,7 @@
 // - Small rows in AsyncStorage, each read on its own: the outbox (memo and
 //   export records) and the extras binding. Ideas and the phone's note edits
 //   are files since 0.8.0 (`withFile`: up to 20,000 characters each, a few
-//   dozen of them made a row over the 2 MB cursor window: review #9). One
+//   dozen of them made a row over the 2 MB cursor window). One
 //   row that can't be read is flagged (`blocked`) and never written over: its
 //   content may still be there, and an empty list saved on top of it would
 //   wipe unsent ideas and, at the next launch, the memo files (the outbox
@@ -293,7 +293,7 @@ export async function loadAll(kv: KV, fs: FS, now: number): Promise<Loaded> {
     await kv.remove(KEYS.legacyCache).catch(() => {});
   } else if (cache && file.ok && file.raw !== null && !(legacy?.ok && legacy.raw)) {
     // The new cache file is there and good: an old row left behind (not read
-    // because the file exists, or unreadable) is only dead weight (review #15).
+    // because the file exists, or unreadable) is only dead weight.
     await kv.remove(KEYS.legacyCache).catch(() => {});
   }
 

@@ -161,5 +161,3 @@ export function parseIdea(raw: unknown): Idea | null {
   };
 }
 
-/** Newest first, deleted hidden. */
-export const visibleIdeas = (ideas: Idea[]): Idea[] => ideas.filter((i) => !i.deleted).sort((a, b) => b.updatedAt - a.updatedAt);

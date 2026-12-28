@@ -632,8 +632,8 @@ function captions(v: Record<KitFieldId, string>, lang: CaptionLang, preSave: boo
   ].join("\n\n");
 }
 
-/** The verification layer. Deterministic sanity checks for now; an AI pass
- * (roadmap principle 2) plugs in here and returns the same Check shape. */
+/** The verification layer: deterministic sanity checks. The AI pass is
+ * separate (`reviewKit` in src/lib/ai.ts). */
 export function verify(id: KitFieldId, value: string, today = new Date(), captionLang: CaptionLang = "fr"): Check | undefined {
   const v = value.trim();
   const t = tr(T);
