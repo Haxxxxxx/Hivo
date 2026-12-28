@@ -3,7 +3,7 @@ import { createOfferStore } from "./updateOffer";
 
 const update = { version: "0.7.1", apk: "https://example.invalid/Hivo.apk" };
 
-describe("the update offer (review #1)", () => {
+describe("the update offer", () => {
   it("keeps a found update for every banner mounted later (a remount, the Settings one)", async () => {
     const store = createOfferStore();
     let checks = 0;

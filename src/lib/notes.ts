@@ -1,5 +1,5 @@
 // Notes on the Digger's saved prods and beats (phase B, step 1: the desktop
-// holds every note; the phone app will sync to it). Kept in the workspace,
+// holds every note; the phone app syncs to it, src/lib/phoneSync.ts). Kept in the workspace,
 // keyed by the saved prod's url hash (`leadHash`) or the beat's file path,
 // never inside the lead files, so re-saving a prod never wipes them.
 
@@ -17,8 +17,3 @@ export function setNote(map: Record<string, string> | undefined, key: string, te
   return next;
 }
 
-/** The first non-empty line, for a collapsed preview. */
-export function notePreview(text: string | undefined, max = 80): string {
-  const line = (text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-}

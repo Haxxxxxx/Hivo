@@ -104,7 +104,6 @@ const T = dict(
         ? `Collecting: Hivo has logged stage moves since ${since}. This fills in once songs have moved on from a stage.`
         : "Collecting: this fills in as songs move from one stage to the next.",
     stallsIn: (stage: string) => `Songs stay longest in ${stage}`,
-    daysMedian: (n: number) => `${n} day${plural(n, "", "s")}`,
     stays: (n: number) => `${n} stay${plural(n, "", "s")}`,
     nothingLong: "Nothing's running long: every song is within its stage's usual time.",
     longFor: (days: number, stage: string, usual: number) => `${days} days in ${stage} · usually ${usual}`,
@@ -176,7 +175,6 @@ const T = dict(
         ? `En cours${" "}: Hivo note les changements d'étape depuis ${since}. Ça se remplit quand des sons passent à l'étape suivante.`
         : "En cours : ça se remplit à mesure que tes sons passent d'une étape à la suivante.",
     stallsIn: (stage: string) => `Tes sons restent le plus longtemps en ${stage}`,
-    daysMedian: (n: number) => `${n} jour${n < 2 ? "" : "s"}`,
     stays: (n: number) => `${n} passage${n < 2 ? "" : "s"}`,
     nothingLong: "Rien ne traîne : chaque son est dans le temps habituel de son étape.",
     longFor: (days: number, stage: string, usual: number) => `${days} jours en ${stage} · d'habitude ${usual}`,

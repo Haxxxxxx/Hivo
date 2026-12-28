@@ -68,7 +68,7 @@ export function ShareScreen({ share, onDone, onIdea, backRef, waiting = 0 }: { s
       // The shared words and BandLab link go with it (the computer keeps the link on the song).
       addOutItem(id, "sketch", files, { title: (mode === "existing" && songTarget ? songTarget.title : title).trim(), target: songTarget, text: shareText(share.text, share.subject) });
       // The share is forgotten only once its outbox row is on disk: a kill in
-      // between must not lose both (review #8). Not saved (storage full):
+      // between must not lose both. Not saved (storage full):
       // the share stays remembered and comes back at the next launch.
       if ((await flushExtras()) && !share.picked) await clearShareCache(share.dir);
       requestSync();
@@ -86,7 +86,7 @@ export function ShareScreen({ share, onDone, onIdea, backRef, waiting = 0 }: { s
     const lines = (share.text ?? "").split("\n").filter((l) => l.trim());
     const ideaTitle = share.subject?.trim() || (lines.length > 1 && firstLine.length <= 80 ? firstLine : "");
     const id = addIdea({ title: ideaTitle, text: share.text ?? "", target });
-    // Same as Send: the share goes once the idea is on disk (review #8).
+    // Same as Send: the share goes once the idea is on disk.
     if ((await flushExtras()) && !share.picked) await clearShareCache(share.dir);
     requestSync();
     onIdea(id);

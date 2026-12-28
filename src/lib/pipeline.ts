@@ -355,12 +355,6 @@ export interface PipelineRow {
 
 export type SortKey = "board" | "name" | "column" | "saved" | "bpm" | "key";
 
-/** The board order as one flat list (the list and table views). */
-export function flatRows(groups: PipelineGroup[]): PipelineRow[] {
-  let i = 0;
-  return groups.flatMap((g) => g.songs.map((song) => ({ song, column: g.column, boardIndex: i++ })));
-}
-
 /** What the table sorts on, for any kind of row (your songs, crew songs). */
 export interface SortFields {
   name: string;
@@ -396,16 +390,6 @@ export function sortBy<T>(rows: T[], fields: (r: T) => SortFields, key: SortKey,
     const c = typeof va === "number" && typeof vb === "number" ? va - vb : String(va).localeCompare(String(vb));
     return c * dir || fields(a).boardIndex - fields(b).boardIndex;
   });
-}
-
-/** `sortBy` for your songs. */
-export function sortRows(rows: PipelineRow[], key: SortKey, dir: 1 | -1, ws: Workspace): PipelineRow[] {
-  return sortBy(
-    rows,
-    (r) => ({ name: r.song.name, saved: lastSaveMs(r.song), bpm: r.song.tempoBpm, key: ws.songs[r.song.path]?.key ?? "", boardIndex: r.boardIndex }),
-    key,
-    dir,
-  );
 }
 
 // ---- Edits (pure: workspace in, workspace out) ----
