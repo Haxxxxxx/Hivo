@@ -1,4 +1,4 @@
-// "Start a song from this beat" (Digger, NOVEMBER-PLAN B3 desktop item 1):
+// "Start a song from this beat" (Digger, November 2026 plan, B3 desktop item 1):
 // the pure half. The beat file stays where it is, untouched; what moves is
 // what Hivo keeps about it: its note goes to the new song, the phone memos
 // linked to it are re-filed into the song's `Voice memos/` (Rust copies the

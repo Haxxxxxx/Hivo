@@ -3,7 +3,7 @@
 // moved for over a minute (the screen went off mid-upload and Android froze
 // the request, B3) is stuck: it's cancelled and a fresh one starts. "Moved"
 // is the last progress (a chunk sent, a note synced), not the start: a long
-// upload that keeps sending is never cut on a return (review #10).
+// upload that keeps sending is never cut on a return.
 
 /** A sync that finished less than this ago isn't run again on return. */
 export const RECENT_SYNC_MS = 30_000;

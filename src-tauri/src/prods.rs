@@ -1,4 +1,4 @@
-//! "In your prods" beyond the beats list (NOVEMBER-PLAN C5): a saved prod
+//! "In your prods" beyond the beats list (November 2026 plan, C5): a saved prod
 //! also counts as yours when its file is an AIFF in a beats folder (the beats
 //! list skips formats the Digger can't decode) or, when the user turned it
 //! on, any audio file in the Downloads folder (a converter's usual target).

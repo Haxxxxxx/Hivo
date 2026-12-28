@@ -36,8 +36,8 @@ function useLatestVersion(): string | null {
   return version;
 }
 
-/** The Play Store listing. Empty until the app is published there: the button stays hidden. */
-const PLAY_URL: string = "";
+/** The Play Store listing (public since 0.8.0). Empty hides the button. */
+const PLAY_URL: string = "https://play.google.com/store/apps/details?id=fr.hivo.mobile";
 
 const primary = "inline-flex items-center gap-2 rounded bg-hot px-5 py-2.5 font-display uppercase tracking-[0.06em] text-base font-bold text-chassis hover:bg-hot-hover";
 const ghost = "inline-flex items-center gap-2 rounded border border-rule-strong px-5 py-2.5 font-display uppercase tracking-[0.06em] text-base font-semibold text-cream hover:bg-raised";

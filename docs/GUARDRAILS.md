@@ -41,8 +41,8 @@ If a proposed crew feature is just "display what everyone is doing," STOP (guard
 
 ================================================================
 ## RULE 4 - SEQUENCING (hard order, do not jump ahead)
-1. The crew sign-in / invite / sharing flow is **UNTESTED BY A HUMAN.** Nothing new may be built ON TOP of it until it is verified end to end. If asked to build on the crew foundation, first warn that it's unverified.
-2. Coordination tool = the November milestone. Prove people will live in the board FIRST.
+1. LIFTED 2026-10-25: the crew sign-in / invite / sharing flow was verified end to end by a human with several accounts (ROADMAP section 7). It was: nothing new built on top of it until verified.
+2. Coordination tool first (it was the November 2026 milestone). Prove people will live in the board FIRST.
 3. The label/money layer (splits, costs, revenue, release slate) comes ONLY AFTER the crew actually releases through Hivo. Building it now = a cockpit for a plane nobody has boarded. If asked to build money/splits now, STOP (guardrail 4).
 
 ================================================================

@@ -47,8 +47,7 @@ specific here.
   scan missed it.
 - No path, note, audio or track-name column may ever exist on a shared table.
 - Sign-up is closed (`shouldCreateUser: false` in both clients): accounts exist
-  only if created in the dashboard (or, if the email-invite feature lands, if the
-  email is on a crew's allowed list). Invite codes: 8 chars, 7 days, 10 uses,
+  only if created in the dashboard (email invites were dropped). Invite codes: 8 chars, 7 days, 10 uses,
   no oracle on wrong codes, 5 tries then a 10-minute lock.
 - Realtime: `songs`, `releases`, `crew_columns`, `crew_members` are in the
   publication; DELETE events are unfiltered by design.

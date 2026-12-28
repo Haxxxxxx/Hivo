@@ -1,6 +1,6 @@
 # Hivo for the phone
 
-The phone half of phase B (docs/NOVEMBER-PLAN.md): an Expo (React Native,
+The phone half of phase B (the November 2026 plan): an Expo (React Native,
 TypeScript strict) app that pairs with the Hivo desktop app over the local
 Wi-Fi and lets you read and write notes on the desktop's **saved prods**,
 **beats** and **songs**. Nothing goes through a server: the phone talks to the
@@ -16,13 +16,12 @@ This folder is its own project (own `package.json` and lockfile). The root
 |---|---|
 | `App.tsx` | Fonts, locale, the tiny router (Pair → Library → Note / Settings), sync on launch and on return, `hivo://pair` links |
 | `src/lib/` | Pure logic with Vitest tests: `bytes` (base64url, UTF-8, fnv1a), `pairing` (QR URL parser), `envelope` (crypto), `client` (hosts in order, typed errors), `sync` (offline queue, conflicts, snapshot), `i18n` |
-| `src/store.ts` | App state; pairing in `expo-secure-store`, library cache + queued edits in AsyncStorage |
+| `src/store.ts` | App state; pairing in `expo-secure-store`, library cache, ideas and note edits in files, the other rows in AsyncStorage (`src/lib/persist.ts`) |
 | `src/screens/`, `src/components/` | UI (System 02 tokens in `src/theme.ts`, copied from `../src/theme.css`) |
 | `src/strings.ts` | Every visible string, English + French (`dict(en, fr)`, follows the phone's language) |
 | `app.json`, `app.config.js` | Expo config; the second derives the Android versionCode and the build's distribution (website or Play) |
 | `plugins/` | Config plugins (release signing) and the versionCode helper, with tests |
 | `src/update.ts`, `src/components/UpdateBanner.tsx` | Update check and banner (website builds only) |
-| `scripts/fake-desktop.mjs` | A stand-in desktop server with sample data, to try the app without the desktop |
 | `scripts/make-icons.py` | Redraws the app icons (Pillow) |
 
 ## Setup
@@ -108,7 +107,8 @@ HIVO_DISTRIBUTION=play ./gradlew bundleRelease --no-daemon                      
 on the same tag as the desktop: the APK goes to the public `releases` bucket
 (`latest/Hivo.apk`, behind hi-vo.fr/download/android) with
 `mobile-latest.json`; the AAB is attached to the draft GitHub Release and
-uploaded to Google Play by hand. See the `release` skill.
+uploaded to Google Play as a draft by the release workflow (by hand without the
+`PLAY_SERVICE_ACCOUNT_JSON` secret). See the `release` skill.
 
 **Updates:** website builds (`HIVO_DISTRIBUTION=direct` when Gradle runs,
 `extra.distribution = "direct"`) read
@@ -135,18 +135,6 @@ the first time.
 
 Both must be on the same Wi-Fi. If the computer's firewall asks, allow Hivo's
 incoming connections.
-
-## Without the desktop
-
-```sh
-cd mobile
-node scripts/fake-desktop.mjs              # Simulator on this Mac (127.0.0.1)
-node scripts/fake-desktop.mjs 192.168.1.20 # a phone: use the Mac's Wi-Fi address
-```
-
-It prints a pairing link and serves sample prods, beats and songs. Type
-`edit some text` in its terminal to change a note "on the desktop" and try the
-conflict banner.
 
 ## How sync works
 

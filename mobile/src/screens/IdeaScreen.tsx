@@ -37,7 +37,7 @@ export function IdeaScreen({ id, onBack }: { id: string; onBack: () => void }) {
 
   // Leaving: save, drop it if it's empty, and send. (One left by a kill is
   // dropped at the next launch: store.ts `load`.)
-  // The app going to the background saves the last keystrokes too (review #7).
+  // The app going to the background saves the last keystrokes too.
   useEffect(() => {
     const off = pendingSaves.register(() => {
       if (timer.current) save();
