@@ -346,13 +346,6 @@ export function filterSongs(songs: ProjectInfo[], ws: Workspace, query: string):
   return query.trim() ? songs.filter((s) => matchesQuery(s, ws.songs[s.path], query)) : songs;
 }
 
-export interface PipelineRow {
-  song: ProjectInfo;
-  column: PipelineColumn;
-  /** Position on the board: column order, then card order. */
-  boardIndex: number;
-}
-
 export type SortKey = "board" | "name" | "column" | "saved" | "bpm" | "key";
 
 /** What the table sorts on, for any kind of row (your songs, crew songs). */
