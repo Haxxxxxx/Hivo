@@ -280,7 +280,6 @@ What's left of the November 2026 plan (the plan itself is in git history; parts 
 **Left from the December 2026 cleanup:**
 - **Three moderate advisories stay in the phone app's build tooling** (`minimatch` 10, through `@expo/fingerprint`): npm's only fix is Expo 52, a downgrade. They go when Expo moves to `minimatch` 11.0.8 or later. CI now audits `mobile/` at the same level as the desktop and the website (high and above).
 - **Expo went from 58.0.19 to 58.0.26** with that audit fix (the phone's type check and tests pass). No Android build was made since: try the APK from the next release on a phone before the Play rollout.
-- **One audit advisory is ignored** (`.cargo/audit.toml`): RUSTSEC-2026-0724 in `zbus` 5.19, which comes from `tauri-plugin-opener` 2.7.0 (still the newest 2.x on 2026-12-27) and is Linux-only. Remove the ignore when the plugin moves to `zbus` 6.
 - **Database tests (pgTAP) were only run by CI** during the cleanup: running them on a computer needs Docker and the Supabase CLI.
 
 ## 9. Notes for Claude Code
