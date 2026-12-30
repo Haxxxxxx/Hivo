@@ -54,7 +54,7 @@
     }
   },
   "dtsPropsFor": {
-    "StatusSelect": "/** Song stage; undefined = Unsorted. */ value: \"creation\" | \"production\" | \"prep\" | \"release\" | \"promotion\" | undefined; onChange: (status: \"creation\" | \"production\" | \"prep\" | \"release\" | \"promotion\" | undefined) => void; /** Smaller pill for dense rows. */ compact?: boolean;",
+    "StatusSelect": "/** Song stage; undefined = Unsorted. */ value: \"creation\" | \"production\" | \"prep\" | \"release\" | \"promotion\" | undefined; onChange: (status: \"creation\" | \"production\" | \"prep\" | \"release\" | \"promotion\" | undefined) => void; /** Smaller pill for dense rows. */ compact?: boolean; /** The song, for the button's spoken name. */ name?: string;",
     "CheckLine": "check: { level: \"warn\" | \"missing\"; message: string };",
     "AiLine": "review: { verdict: \"ok\" | \"check\" | \"wrong\"; /** 0-1 */ confidence: number; reason: string; suggestion?: string; checkedValue: string; /** true when the value changed since the check */ stale: boolean }; onUse: (value: string) => void;",
     "MixdownBadge": "/** Only these fields are read: the newest render vs the last save. */ project: { modifiedAtMs: number; renders: { path: string; sizeBytes: number; modifiedAtMs: number }[] };",

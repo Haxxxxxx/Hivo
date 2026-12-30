@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Sidebar } from "./components/Sidebar";
+import { SectionTabs } from "./components/SectionTabs";
 import { Dashboard } from "./components/Dashboard";
 import { LibraryView } from "./components/LibraryView";
 import { DuplicatesView } from "./components/DuplicatesView";
@@ -422,6 +423,7 @@ export default function App() {
         <DemoStrip />
         <NotSavingStrip />
         <LocationNotice />
+        <SectionTabs />
         {view === "dashboard" && <Dashboard />}
         {view === "library" && <LibraryView />}
         {view === "duplicates" && <DuplicatesView />}
