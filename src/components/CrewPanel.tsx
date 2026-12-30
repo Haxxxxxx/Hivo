@@ -13,8 +13,8 @@ import { dict, locale, plural, tr } from "../i18n";
 import { errorText } from "../lib/errors";
 
 const field = input;
-const primary = `${btnPrimary} shrink-0 justify-center py-2`;
-const secondary = `${btn} shrink-0 justify-center py-2`;
+const primary = `${btnPrimary} shrink-0`;
+const secondary = `${btn} shrink-0`;
 
 
 const T = dict(

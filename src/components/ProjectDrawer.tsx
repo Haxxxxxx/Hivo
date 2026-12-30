@@ -20,7 +20,7 @@ import { canRenderInApp, dawOf, isSketch } from "../lib/daws";
 import { MAX_BANDLAB_URL, cleanBandlabUrl } from "../lib/sketch";
 import { TemplateSelect, useFactoryTemplates } from "./NewProjectModal";
 import { BackupCompare } from "./BackupCompare";
-import { ConfirmButton, ResizeHandle, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel, useResizablePanel } from "./ui";
+import { ConfirmButton, ResizeHandle, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel, useResizablePanel, btnSm, btnDangerSm } from "./ui";
 import { Fact, Section } from "../ui";
 import { dict, plural, tr } from "../i18n";
 import { errorText, errorReason } from "../lib/errors";
@@ -822,7 +822,7 @@ export function ProjectDrawer() {
                     (n) => (n === -1 ? t.nothingDeleted : t.movedToTrash(Number(n), trashName())),
                   )
                 }
-                className={`${btn} mt-3 text-xs`}
+                className={`${btnSm} mt-3`}
               />
             )}
             {permanent && permanent.project === project.path && (
@@ -936,7 +936,7 @@ function DeleteSong({
           }
           await go(false);
         }}
-        className={`${btn} text-xs text-red-300 hover:bg-red-500/10`}
+        className={`${btnDangerSm}`}
       />
       <p className="mt-1.5 text-[11px] text-engrave">{t.deleteWhat(name)}</p>
       {kept && (
@@ -1197,7 +1197,7 @@ function ColumnSelect({ path }: { path: string }) {
           const next = cfg.columns.find((c) => c.id === e.target.value);
           if (next) updateSong(path, { status: next.stage ?? undefined, column: next.id });
         }}
-        className="flex-1 rounded border border-rule-strong bg-chassis px-2 py-1.5 text-sm text-cream focus:border-hot focus:outline-none"
+        className="flex-1 rounded border border-rule-strong bg-chassis px-2 py-1.5 text-sm text-cream focus:border-cream focus:outline-none"
       >
         {cfg.columns.map((c) => (
           <option key={c.id} value={c.id}>
@@ -1233,7 +1233,7 @@ function PipelineSelect({ path }: { path: string }) {
         value={current}
         aria-label={t.pipeline}
         onChange={(e) => move(path, e.target.value)}
-        className="w-full rounded border border-rule-strong bg-chassis px-2 py-1.5 text-sm text-cream focus:border-hot focus:outline-none"
+        className="w-full rounded border border-rule-strong bg-chassis px-2 py-1.5 text-sm text-cream focus:border-cream focus:outline-none"
       >
         {boards.map((b) => (
           <option key={b.id} value={b.id}>

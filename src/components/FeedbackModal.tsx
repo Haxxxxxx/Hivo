@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useAppStore } from "../store/useAppStore";
-import { Modal, btn, btnPrimary, btnQuiet, engrave, input, sectionLabel } from "../ui";
+import { Modal, btnPrimary, btnQuiet, engrave, input, sectionLabel, btnSm } from "../ui";
 import { currentLang, dict, tr } from "../i18n";
 import { supabase } from "../lib/supabase";
 import {
@@ -206,7 +206,7 @@ function FeedbackForm({ draft }: { draft: FeedbackDraft }) {
         {errorText && (
           <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-missing">
             <span>{errorText}</span>
-            <button type="button" onClick={copy} className={`${btn} py-1 text-[13px]`}>
+            <button type="button" onClick={copy} className={`${btnSm}`}>
               {copied ? t.copied : t.copy}
             </button>
           </div>

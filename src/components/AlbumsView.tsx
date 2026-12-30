@@ -5,7 +5,7 @@ import { formatRelative } from "../lib/format";
 import { localDayMs } from "../lib/launchKit";
 import { ALBUM_COLORS, STATUSES, UNSORTED, formatBpm, isFinished, renderFreshness, statusInfo } from "../lib/songs";
 import type { Album, AlbumKind, ProjectInfo, Workspace } from "../types";
-import { ConfirmButton, Modal, StatusDot, StatusSelect, btn, btnPrimary, input, sectionLabel } from "./ui";
+import { ConfirmButton, Modal, StatusDot, StatusSelect, btn, btnPrimary, input, sectionLabel, btnSm } from "./ui";
 import { MixdownBadge, Stat } from "../ui";
 import { ReleaseShare } from "./CrewPanel";
 import { dict, plural, tr } from "../i18n";
@@ -328,7 +328,7 @@ function AlbumDetail({ album }: { album: Album }) {
               value={album.title}
               onChange={(e) => updateAlbum(album.id, { title: e.target.value })}
               aria-label={t.releaseTitle}
-              className="mt-1 w-full rounded border border-transparent bg-transparent text-2xl font-semibold text-cream focus:border-hot focus:outline-none"
+              className="mt-1 w-full rounded border border-transparent bg-transparent text-2xl font-semibold text-cream focus:border-cream focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-engrave">
               <label className="flex items-center gap-1.5">
@@ -337,7 +337,7 @@ function AlbumDetail({ album }: { album: Album }) {
                   type="date"
                   value={album.releaseDate ?? ""}
                   onChange={(e) => updateAlbum(album.id, { releaseDate: e.target.value || null })}
-                  className="rounded border border-transparent bg-transparent text-body focus:border-hot focus:outline-none"
+                  className="rounded border border-transparent bg-transparent text-body focus:border-cream focus:outline-none"
                 />
               </label>
               {releaseMs && (
@@ -442,7 +442,7 @@ function AlbumDetail({ album }: { album: Album }) {
                     <button onClick={() => openDetail(t.path)} className="min-w-0 flex-1 truncate text-left font-medium text-cream hover:underline">
                       {t.name}
                     </button>
-                    <StatusSelect compact value={workspace.songs[t.path]?.status} onChange={(status) => updateSong(t.path, { status })} />
+                    <StatusSelect compact name={t.name} value={workspace.songs[t.path]?.status} onChange={(status) => updateSong(t.path, { status })} />
                     <span className="w-10 text-right text-xs text-engrave">{workspace.songs[t.path]?.key ?? "—"}</span>
                     <span className="w-14 text-right tabular-nums text-xs text-body">{formatBpm(t.tempoBpm)}</span>
                     <span className="w-20">
@@ -493,7 +493,7 @@ function AlbumDetail({ album }: { album: Album }) {
             }
             confirmLabel={t.deleteConfirm}
             onConfirm={() => deleteAlbum(album.id)}
-            className={`${btn} text-xs`}
+            className={`${btnSm}`}
           />
         </div>
       </div>

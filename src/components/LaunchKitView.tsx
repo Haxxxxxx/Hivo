@@ -38,7 +38,7 @@ import { useVisibleSongs } from "./LibraryView";
 import { SongPicker } from "./SongPicker";
 import { ShortsPanel } from "./ShortsPanel";
 import { CoverConcepts } from "./CoverConcepts";
-import { ConfirmButton, Modal, StatusSelect, btn, btnPrimary } from "./ui";
+import { ConfirmButton, Modal, StatusSelect, btn, btnPrimary, btnSm } from "./ui";
 import { canRenderInApp } from "../lib/daws";
 import { Card, CheckLine, FieldRow, KitStatus, StatusDot } from "../ui";
 import { errorReason, errorText } from "../lib/errors";
@@ -515,7 +515,7 @@ export function LaunchKitView() {
               setExportState({ status: "idle" });
             }}
           />
-          <StatusSelect compact value={meta.status} onChange={(status) => updateSong(project.path, { status })} />
+          <StatusSelect compact name={project.name} value={meta.status} onChange={(status) => updateSong(project.path, { status })} />
           <button onClick={backToSong} className="flex items-center gap-1 text-xs text-body hover:text-cream" title={t.backToSongTitle}>
             <ArrowLeft size={12} /> {t.backToSong}
           </button>
@@ -604,12 +604,12 @@ export function LaunchKitView() {
               <CheckLine check={c} />
             </div>
             {project.renders.length === 0 && c.level === "missing" && canRenderInApp(project) && !demoMode && (
-              <button onClick={() => void handleRender()} disabled={rendering} className={`${btn} shrink-0 text-xs`}>
+              <button onClick={() => void handleRender()} disabled={rendering} className={`${btnSm} shrink-0`}>
                 {rendering ? t.rendering : t.renderNow}
               </button>
             )}
             {c.message === finalCoverMessage() && (
-              <button onClick={() => patchKit(project.path, { finalCoverDone: true })} className={`${btn} shrink-0 text-xs`}>
+              <button onClick={() => patchKit(project.path, { finalCoverDone: true })} className={`${btnSm} shrink-0`}>
                 <Check size={13} /> {t.markCoverDone}
               </button>
             )}
@@ -1167,7 +1167,7 @@ function PreSaveInput({ value, onChange }: { value: string; onChange: (url: stri
           if (e.key === "Escape") setText(null);
         }}
         placeholder="https://"
-        className={`rounded border bg-chassis px-2 py-1 text-cream focus:outline-none ${valid ? "border-rule-strong focus:border-hot" : "border-warn"}`}
+        className={`rounded border bg-chassis px-2 py-1 text-cream focus:outline-none ${valid ? "border-rule-strong focus:border-cream" : "border-warn"}`}
       />
     </label>
   );
@@ -1194,7 +1194,7 @@ function TimeInput({ value, onCommit }: { value: number; onCommit: (seconds: num
       }}
       onClick={(e) => e.stopPropagation()}
       aria-label={tr(T).startTime}
-      className="w-14 rounded border border-rule-strong bg-chassis px-1.5 py-0.5 font-mono tabular-nums text-cream focus:border-hot focus:outline-none"
+      className="w-14 rounded border border-rule-strong bg-chassis px-1.5 py-0.5 font-mono tabular-nums text-cream focus:border-cream focus:outline-none"
     />
   );
 }

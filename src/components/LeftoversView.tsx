@@ -3,7 +3,7 @@ import { ArrowLeft, FolderOpen, RefreshCw } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import * as api from "../lib/tauri";
 import { errorText } from "../lib/errors";
-import { ConfirmButton, btn } from "./ui";
+import { ConfirmButton, btnSm, btnDangerSm } from "./ui";
 import { dict, plural, tr } from "../i18n";
 
 // Folders whose song is gone. Deleting a song leaves its folder standing
@@ -76,10 +76,10 @@ export function LeftoversView() {
           <p className="mt-1 max-w-2xl text-xs text-engrave">{t.hint}</p>
         </div>
         <span className="text-xs text-engrave">{t.count(rows.length)}</span>
-        <button onClick={() => void load()} disabled={busy} className={`${btn} text-xs`} title={t.refresh}>
+        <button onClick={() => void load()} disabled={busy} className={`${btnSm}`} title={t.refresh}>
           <RefreshCw size={13} className={busy ? "motion-safe:animate-spin" : ""} />
         </button>
-        <button onClick={() => setView("library")} className={`${btn} text-xs`}>
+        <button onClick={() => setView("library")} className={`${btnSm}`}>
           <ArrowLeft size={13} /> {t.back}
         </button>
       </div>
@@ -119,7 +119,7 @@ export function LeftoversView() {
                       setError(errorText(e));
                     }
                   }}
-                  className={`${btn} py-1 text-xs text-red-300 hover:bg-red-500/10`}
+                  className={`${btnDangerSm}`}
                 />
               </li>
             ))}

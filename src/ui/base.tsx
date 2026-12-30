@@ -2,9 +2,10 @@
 // uses. Props only, no store access, so they render anywhere (and sync to
 // Claude Design as the app's design system). Styling is System 02 ("built
 // like a rack unit"): solid warm-grey panels, engraved mono labels, LED
-// status, condensed caps on buttons, one hot orange. Tokens: src/theme.css.
+// status, keys that press down, one hot orange. Tokens: src/theme.css.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ChevronDown, X } from "lucide-react";
 import { STATUSES, UNSORTED, statusInfo } from "../lib/songs";
 import { PANEL_MAX, PANEL_MIN, clampPanelWidth, loadPanelWidth, savePanelWidth, widthFromDrag } from "../lib/panelSize";
 import type { SongStatus } from "../types";
@@ -12,51 +13,163 @@ import { dict, tr } from "../i18n";
 import { confirmNext, CONFIRM_DISARM_MS, type ConfirmEvent, type ConfirmState } from "../lib/confirmArm";
 
 const T = dict(
-  { remove: (tag: string) => `Remove ${tag}`, addTag: "Add tag…", close: "Close", resize: "Drag to resize, double-click to reset" },
-  { remove: (tag: string) => `Retirer ${tag}`, addTag: "Ajouter un tag…", close: "Fermer", resize: "Glisse pour redimensionner, double-clic pour réinitialiser" },
+  {
+    remove: (tag: string) => `Remove ${tag}`,
+    addTag: "Add tag…",
+    close: "Close",
+    resize: "Drag to resize, double-click to reset",
+    stage: "Stage",
+    stageOf: (name: string | undefined, stage: string) => (name ? `Stage of ${name}: ${stage}. Change` : `Stage: ${stage}. Change`),
+  },
+  {
+    remove: (tag: string) => `Retirer ${tag}`,
+    addTag: "Ajouter un tag…",
+    close: "Fermer",
+    resize: "Glisse pour redimensionner, double-clic pour réinitialiser",
+    stage: "Étape",
+    stageOf: (name: string | undefined, stage: string) => (name ? `Étape de ${name}\u202f: ${stage}. Modifier` : `Étape\u202f: ${stage}. Modifier`),
+  },
 );
 
 /** Small mono caps label, the "engraving" on every panel and field. */
 export const engrave = "font-mono text-[10.5px] uppercase tracking-[0.14em] text-engrave";
 
-/** LED + stage name (never color alone), backed by a native select. */
+/** The stage of a song: LED + stage name (never colour alone). It opens a
+ * menu of the stages, not a native drop-down. `compact` is the borderless
+ * form for a row of a list; `name` is the song, for screen readers. */
 export function StatusSelect({
   value,
   onChange,
   compact = false,
+  name,
 }: {
   value: SongStatus | undefined;
   onChange: (status: SongStatus | undefined) => void;
   compact?: boolean;
+  name?: string;
 }) {
   const info = statusInfo(value);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const options: { id: SongStatus | undefined; label: string; color: string }[] = [
+    { id: undefined, label: UNSORTED.label, color: UNSORTED.color },
+    ...STATUSES.map((s) => ({ id: s.id as SongStatus | undefined, label: s.label, color: s.color })),
+  ];
+
+  const open = () => {
+    const r = button.current?.getBoundingClientRect();
+    if (!r) return;
+    // Below the button, or above it when there is no room; never off-screen.
+    const height = options.length * STAGE_ITEM_PX + 10;
+    const below = r.bottom + 4;
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, r.top - 4 - height) : below;
+    setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - STAGE_MENU_PX - 8)), top });
+  };
+  const close = (refocus: boolean) => {
+    setAt(null);
+    if (refocus) button.current?.focus();
+  };
+
+  const isOpen = at !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !button.current?.contains(t)) setAt(null);
+    };
+    // The menu is placed once, from where the button was: anything that moves
+    // the button closes it.
+    const moved = () => setAt(null);
+    document.addEventListener("mousedown", away);
+    window.addEventListener("scroll", moved, true);
+    window.addEventListener("resize", moved);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      window.removeEventListener("scroll", moved, true);
+      window.removeEventListener("resize", moved);
+    };
+  }, [isOpen]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []);
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const go = (n: number) => (e.preventDefault(), items[(n + items.length) % items.length]?.focus());
+    if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), close(true));
+    else if (e.key === "Tab") close(false);
+  };
+
   return (
-    <label
-      className={`relative inline-flex cursor-pointer items-center gap-2 rounded border border-rule-strong bg-chassis text-cream hover:border-[#5a5850] ${
-        compact ? "px-2 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs"
-      }`}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <StatusDot color={info.color} />
-      <span className="font-medium">{info.label}</span>
-      <span className="font-mono text-engrave" aria-hidden>
-        ▾
-      </span>
-      <select
-        value={value ?? ""}
-        onChange={(e) => onChange((e.target.value || undefined) as SongStatus | undefined)}
-        className="absolute inset-0 cursor-pointer opacity-0"
+    <>
+      <button
+        ref={button}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        aria-label={tr(T).stageOf(name, info.label)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (isOpen) close(false);
+          else open();
+        }}
+        onKeyDown={(e) => {
+          if (!isOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) (e.preventDefault(), open());
+        }}
+        className={`inline-flex min-h-9 items-center gap-2 rounded border pl-1.5 pr-2 text-[13px] leading-5 ${
+          compact ? "border-transparent text-body hover:border-rule-strong hover:text-cream" : "border-rule-strong bg-well text-cream hover:border-rule-hover"
+        } ${isOpen ? "!border-rule-hover !text-cream" : ""}`}
       >
-        <option value="">{UNSORTED.label}</option>
-        {STATUSES.map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.label}
-          </option>
-        ))}
-      </select>
-    </label>
+        <StatusDot color={info.color} glow={false} />
+        {info.label}
+        <ChevronDown size={13} className="shrink-0 text-engrave" aria-hidden />
+      </button>
+      {at &&
+        createPortal(
+          <div
+            ref={menu}
+            role="menu"
+            aria-label={tr(T).stage}
+            onKeyDown={onMenuKey}
+            onClick={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="fixed z-[60] flex flex-col rounded border border-rule-strong bg-panel p-1 shadow-plate"
+            style={{ left: at.left, top: at.top, minWidth: STAGE_MENU_PX }}
+          >
+            {options.map((o) => {
+              const checked = o.id === value;
+              return (
+                <button
+                  key={o.id ?? ""}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={checked}
+                  onClick={() => {
+                    close(true);
+                    if (!checked) onChange(o.id);
+                  }}
+                  className={`flex items-center gap-2 rounded-[3px] px-2.5 text-left text-sm ${
+                    checked ? "bg-raised text-cream" : "text-body hover:bg-row-hover hover:text-cream"
+                  }`}
+                  style={{ height: STAGE_ITEM_PX }}
+                >
+                  <StatusDot color={o.color} glow={false} />
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
+const STAGE_ITEM_PX = 36;
+const STAGE_MENU_PX = 180;
 
 /** A lit LED. `glow={false}` for an unlit or dense one. Pass `label` when no
  * word sits next to the dot, so its meaning isn't colour alone. */
@@ -246,7 +359,7 @@ export function ConfirmButton({
         onClick={() => step("click")}
         onFocus={() => step("focus")}
         onBlur={() => step("blur")}
-        className={`${className} ${armed ? "!border-missing !bg-missing !font-bold !text-chassis" : ""}`}
+        className={`${className} ${armed ? "!border-missing !bg-missing !text-chassis !shadow-none" : ""}`}
       >
         {armed ? confirmLabel : label}
       </button>
@@ -257,18 +370,38 @@ export function ConfirmButton({
   );
 }
 
-// `active:` and the colour transition are what make a button feel like a
-// button on a design themed "built like a rack unit": without them nothing
-// depresses and nothing eases, which reads as a mock-up. Motion is a 1px
-// nudge, so `prefers-reduced-motion` has nothing to object to.
-const btnBase =
-  "flex items-center gap-1.5 rounded px-3.5 py-1.5 font-display text-[15px] uppercase leading-tight tracking-[0.06em] transition-colors duration-100 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 disabled:active:translate-y-0";
-export const btn = `${btnBase} border border-rule-strong font-semibold text-cream hover:border-[#5a5850] hover:bg-raised`;
-export const btnPrimary = `${btnBase} border border-hot bg-hot font-bold text-chassis hover:border-hot-hover hover:bg-hot-hover`;
+// A button is a key on the rack: it stands 2px proud of the panel, eases its
+// colour on hover and goes down when pressed. Sentence case in the sans face;
+// the condensed caps are for headings, the main menu and tabs. Two heights:
+// 40px, and 36px (`…Sm`) where rows are dense. The press is a 2px nudge, so
+// `prefers-reduced-motion` has nothing to object to.
+const keyBase =
+  "flex items-center justify-center gap-2 rounded whitespace-nowrap font-sans text-sm font-semibold transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-45";
+const keyPress = "active:translate-y-0.5 active:shadow-key-pressed disabled:active:translate-y-0";
+const keyNeutral = `${keyBase} ${keyPress} border border-rule-strong bg-raised text-cream shadow-key hover:border-rule-hover hover:bg-raised-hover disabled:hover:border-rule-strong disabled:hover:bg-raised disabled:active:shadow-key`;
+const keyHot = `${keyBase} ${keyPress} bg-hot text-chassis shadow-key-hot hover:bg-hot-hover disabled:hover:bg-hot disabled:active:shadow-key-hot`;
+const keyQuiet = `${keyBase} text-body hover:text-cream`;
+const keyDanger = `${keyBase} border border-rule-strong text-red-300 hover:border-missing hover:bg-missing/10 disabled:hover:border-rule-strong disabled:hover:bg-transparent`;
+const tall = "min-h-10 py-[9px]";
+const short = "min-h-9 py-[7px]";
+export const btn = `${keyNeutral} ${tall} px-3.5`;
+export const btnSm = `${keyNeutral} ${short} px-3`;
+/** The one main action of a screen. */
+export const btnPrimary = `${keyHot} ${tall} px-[18px]`;
+export const btnPrimarySm = `${keyHot} ${short} px-3.5`;
 /** Text-only button for Cancel and other quiet exits. */
-export const btnQuiet = `${btnBase} font-semibold text-body hover:text-cream`;
+export const btnQuiet = `${keyQuiet} ${tall} px-3.5`;
+export const btnQuietSm = `${keyQuiet} ${short} px-3`;
+/** The resting look of a destructive action (pair it with `ConfirmButton`). */
+export const btnDanger = `${keyDanger} ${tall} px-3.5`;
+export const btnDangerSm = `${keyDanger} ${short} px-3`;
+/** A field is a well cut into the panel. Focus is cream, an error is red
+ * (`aria-invalid`), never orange: orange is the main action. */
 export const input =
-  "w-full rounded border border-rule-strong bg-chassis px-3 py-2 text-sm text-cream shadow-[inset_0_2px_3px_rgb(0_0_0/0.5)] placeholder:text-engrave focus:border-hot focus:outline-none";
+  "w-full rounded border border-rule-strong bg-well px-3 py-[9px] text-sm text-cream shadow-well placeholder:text-engrave focus:border-cream focus:outline-none aria-[invalid=true]:border-missing";
+/** A line of a list: rest, hover, selected (cream ink on the raised grey). */
+export const row = "border-b border-rule text-cream last:border-b-0 hover:bg-row-hover";
+export const rowSelected = "border-b border-rule bg-raised text-cream last:border-b-0";
 export const sectionLabel = engrave;
 
 /** The app's chassis: background, text color and font (the same values as
@@ -292,13 +425,21 @@ export function Theme({ children, className = "", padded = false }: { children: 
   );
 }
 
-/** The app's button. Secondary (outlined) by default; primary for the one main action on a screen; quiet for Cancel. */
+/** The app's button. Secondary (a neutral key) by default; primary for the
+ * one main action on a screen; quiet for Cancel; danger for the resting look
+ * of a destructive action. `size="sm"` is 36px high instead of 40. */
 export function Button({
   variant = "secondary",
+  size = "md",
   className = "",
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "quiet" }) {
-  const look = variant === "primary" ? btnPrimary : variant === "quiet" ? btnQuiet : btn;
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "quiet" | "danger"; size?: "md" | "sm" }) {
+  const sm = size === "sm";
+  const look =
+    variant === "primary" ? (sm ? btnPrimarySm : btnPrimary)
+    : variant === "quiet" ? (sm ? btnQuietSm : btnQuiet)
+    : variant === "danger" ? (sm ? btnDangerSm : btnDanger)
+    : sm ? btnSm : btn;
   return <button {...props} className={`${look} ${className}`} />;
 }
 

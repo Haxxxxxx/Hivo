@@ -5,7 +5,7 @@ import * as api from "../lib/tauri";
 import { duplicateGroups } from "../lib/duplicates";
 import { formatBpm } from "../lib/songs";
 import { formatRelative } from "../lib/format";
-import { btn, sectionLabel } from "../ui";
+import { sectionLabel, btnSm } from "../ui";
 import { dict, plural, tr } from "../i18n";
 
 // Songs saved several times over the same material. EVIDENCE ONLY: this
@@ -69,7 +69,7 @@ export function DuplicatesView() {
           <p className="mt-1 max-w-2xl text-xs text-engrave">{t.hint}</p>
         </div>
         <span className="text-xs text-engrave">{t.groups(groups.length)}</span>
-        <button onClick={() => setView("library")} className={`${btn} text-xs`}>
+        <button onClick={() => setView("library")} className={`${btnSm}`}>
           <ArrowLeft size={13} /> {t.back}
         </button>
       </div>

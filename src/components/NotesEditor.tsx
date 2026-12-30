@@ -80,7 +80,7 @@ export function NotesEditor({ value, onChange, fill = false, placeholder }: Prop
           maxLength={MAX_NOTE_CHARS}
           autoFocus
           rows={fill ? undefined : Math.min(18, Math.max(6, text.split("\n").length + 1))}
-          className={`w-full resize-none rounded border border-rule bg-chassis px-3 py-2.5 font-mono text-xs leading-relaxed text-cream placeholder:text-engrave focus:border-hot focus:outline-none ${fill ? "min-h-0 flex-1" : "resize-y"}`}
+          className={`w-full resize-none rounded border border-rule bg-chassis px-3 py-2.5 font-mono text-xs leading-relaxed text-cream placeholder:text-engrave focus:border-cream focus:outline-none ${fill ? "min-h-0 flex-1" : "resize-y"}`}
         />
       ) : lines.length === 0 ? (
         <div className={`flex flex-col items-start gap-2 rounded border border-dashed border-rule-strong px-3 py-4 ${fill ? "flex-1" : ""}`}>
