@@ -8,7 +8,7 @@ import type { Person, ProjectInfo } from "../types";
 import { useVisibleSongs } from "./LibraryView";
 import { OUTCOMES, roleLabel } from "./SongPeople";
 import { Profiles } from "./ProfileLookup";
-import { ConfirmButton, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel } from "./ui";
+import { ConfirmButton, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel, btnSm } from "./ui";
 import { Avatar } from "../ui";
 import { dict, plural, tr } from "../i18n";
 
@@ -237,7 +237,7 @@ function PersonDetail({ person }: { person: Person }) {
             value={person.name}
             onChange={(e) => updatePerson(person.id, { name: e.target.value })}
             aria-label={t.personName}
-            className="min-w-0 flex-1 rounded border border-transparent bg-transparent text-2xl font-semibold text-cream focus:border-hot focus:outline-none"
+            className="min-w-0 flex-1 rounded border border-transparent bg-transparent text-2xl font-semibold text-cream focus:border-cream focus:outline-none"
           />
         </div>
 
@@ -325,7 +325,7 @@ function PersonDetail({ person }: { person: Person }) {
             }
             confirmLabel={t.confirmRemove}
             onConfirm={() => deletePerson(person.id)}
-            className={`${btn} text-xs`}
+            className={`${btnSm}`}
           />
         </div>
       </div>

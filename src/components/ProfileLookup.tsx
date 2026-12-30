@@ -5,7 +5,7 @@ import { useAppStore } from "../store/useAppStore";
 import * as api from "../lib/tauri";
 import { dict, plural, tr } from "../i18n";
 import type { LookupCandidate, MatchInfo, Person, PlatformLink, SpotifyStatus } from "../types";
-import { btn, btnPrimary, input, sectionLabel } from "./ui";
+import { input, sectionLabel, btnSm, btnPrimarySm } from "./ui";
 import { errorText } from "../lib/errors";
 
 // A person's streaming and social profiles, with the IDs distributors ask
@@ -126,7 +126,7 @@ export function Profiles({ person }: { person: Person }) {
       <div className="mb-2 flex items-center gap-3">
         <div className={sectionLabel}>{t.title}</div>
         {person.lookedUpAt && <span className="text-[11px] text-engrave">{t.lookedUp(person.lookedUpAt.slice(0, 10))}</span>}
-        <button onClick={() => setOpen(!open)} className={`${btn} ml-auto text-xs`}>
+        <button onClick={() => setOpen(!open)} className={`${btnSm} ml-auto`}>
           <Search size={12} /> {links.length ? t.lookUpAgain : t.lookUp}
         </button>
       </div>
@@ -222,7 +222,7 @@ function AddLink({ onAdd }: { onAdd: (l: PlatformLink) => void }) {
     >
       <div className="flex items-center gap-2">
         <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={t.addPlaceholder} aria-label={t.addLink} maxLength={300} className={`${input} py-1.5 text-xs`} />
-        <button type="submit" disabled={!url.trim()} className={`${btn} text-xs`}>
+        <button type="submit" disabled={!url.trim()} className={`${btnSm}`}>
           <Plus size={12} /> {t.add}
         </button>
       </div>
@@ -347,7 +347,7 @@ function LookupPanel({
         }}
       >
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchPlaceholder} maxLength={120} className={`${input} py-1.5 text-xs`} />
-        <button type="submit" disabled={searching || query.trim().length < 2} className={`${btnPrimary} text-xs`}>
+        <button type="submit" disabled={searching || query.trim().length < 2} className={`${btnPrimarySm}`}>
           {searching ? t.searching : t.search}
         </button>
         <button type="button" onClick={onClose} aria-label={t.cancel} className="rounded p-1 text-engrave hover:bg-rule hover:text-cream">
@@ -394,7 +394,7 @@ function LookupPanel({
                   <span className="block truncate text-cream">{c.name}</span>
                   {facts && <span className="block truncate text-[11px] text-engrave">{facts}</span>}
                 </span>
-                <button type="button" onClick={() => void pick(c)} disabled={picking !== null} className={`${btn} text-xs`}>
+                <button type="button" onClick={() => void pick(c)} disabled={picking !== null} className={`${btnSm}`}>
                   {picking === key ? t.picking : t.pick}
                 </button>
               </li>

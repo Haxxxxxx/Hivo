@@ -12,10 +12,12 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 // Types for the public surface (and what it imports), via the repo's own tsc.
+// Run with this Node, not through npx: Node refuses to start a .cmd file
+// without a shell on Windows.
 execFileSync(
-  process.platform === "win32" ? "npx.cmd" : "npx",
+  process.execPath,
   [
-    "tsc",
+    join("node_modules", "typescript", "bin", "tsc"),
     "--project", "tsconfig.json",
     "--noEmit", "false",
     "--declaration",

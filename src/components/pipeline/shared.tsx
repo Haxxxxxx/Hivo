@@ -705,7 +705,7 @@ export function AddColumn({ compact = false }: { compact?: boolean }) {
         onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
         placeholder={t.newColumnPlaceholder}
         aria-label={t.newColumnLabel}
-        className="rounded border border-rule-strong bg-chassis px-2 py-1.5 text-xs text-cream placeholder:text-engrave focus:border-hot focus:outline-none"
+        className="rounded border border-rule-strong bg-chassis px-2 py-1.5 text-xs text-cream placeholder:text-engrave focus:border-cream focus:outline-none"
       />
       <label className="flex flex-col gap-1 text-[11px] text-engrave">
         {t.stagePick}

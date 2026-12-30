@@ -3,7 +3,8 @@
 
 /* System 02, "built like a rack unit" (Claude Design project fl-Manager,
    templates/redesign): solid warm greys, engraved mono labels, LED status,
-   one hot orange. Condensed caps for titles and buttons, Plex for the rest. */
+   one hot orange. Condensed caps for titles, the menu and tabs, Plex for the
+   rest (buttons included). */
 @theme {
   --font-display: "Barlow Condensed", sans-serif;
   --font-sans: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
@@ -54,4 +55,16 @@
   --radius-2xl: 4px;
 
   --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.04);
+
+  /* Controls (V2). A key stands 2px proud of the panel and goes down when
+     pressed; a field is a well cut into it. */
+  --color-raised-hover: #2a2a26;
+  --color-rule-hover: #5a5850;
+  --color-row-hover: #1b1b19;
+  --color-well: #000000;
+  --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 2px 0 #000;
+  --shadow-key-hot: inset 0 1px 0 rgb(255 255 255 / 0.33), 0 3px 0 #8a2a08;
+  --shadow-key-pressed: inset 0 2px 3px #000;
+  --shadow-well: inset 0 2px 4px #000;
+  --shadow-plate: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 0 #000;
 }

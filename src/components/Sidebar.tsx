@@ -163,7 +163,7 @@ export function Sidebar() {
       <div className="px-3 pb-2">
         <button
           onClick={() => openNewProject()}
-          className={`${btnPrimary} w-full justify-center py-2`}
+          className={`${btnPrimary} w-full`}
         >
           <Plus size={15} /> {t.newSong}
         </button>

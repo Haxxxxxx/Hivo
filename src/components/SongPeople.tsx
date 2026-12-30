@@ -3,7 +3,7 @@ import { Plus, Send, X } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { detectedPeople } from "../lib/people";
 import type { PitchOutcome, ProjectInfo } from "../types";
-import { btn, input } from "./ui";
+import { input, btnSm } from "./ui";
 import { dict, tr } from "../i18n";
 
 const T = dict(
@@ -121,7 +121,7 @@ function PersonPicker({ onPick, label }: { onPick: (personId: string) => void; l
         }}
       >
         <input autoFocus={naming} value={name} onChange={(e) => setName(e.target.value)} placeholder={tr(T).name} className={`${input} py-1 text-xs`} />
-        <button type="submit" className={`${btn} py-1 text-xs`}>
+        <button type="submit" className={`${btnSm}`}>
           {label}
         </button>
         {people.length > 0 && (
@@ -133,7 +133,7 @@ function PersonPicker({ onPick, label }: { onPick: (personId: string) => void; l
     );
   }
   return (
-    <label className={`${btn} relative cursor-pointer py-1 text-xs`}>
+    <label className={`${btnSm} relative cursor-pointer`}>
       <Plus size={12} /> {label}
       <select
         value=""
@@ -292,7 +292,7 @@ export function SongPitches({ project }: { project: ProjectInfo }) {
                 value={p.note ?? ""}
                 onChange={(e) => updatePitch(project.path, p.id, { note: e.target.value })}
                 placeholder={t.notePlaceholder}
-                className="ml-5 mt-0.5 w-[calc(100%-1.25rem)] rounded border border-transparent bg-transparent text-[11px] text-engrave placeholder:text-engrave focus:border-hot focus:outline-none"
+                className="ml-5 mt-0.5 w-[calc(100%-1.25rem)] rounded border border-transparent bg-transparent text-[11px] text-engrave placeholder:text-engrave focus:border-cream focus:outline-none"
               />
             </div>
           );

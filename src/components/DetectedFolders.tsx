@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, FolderPlus, RefreshCw } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
-import { btn } from "../ui";
+import { btnSm } from "../ui";
 import { dict, plural, tr } from "../i18n";
 import { errorText } from "../lib/errors";
 
@@ -88,7 +88,7 @@ export function DetectedFolders({ compact = false }: { compact?: boolean }) {
                   <Check size={13} /> {t.linked}
                 </span>
               ) : (
-                <button onClick={() => void run(f.path, () => linkDetected(f.path))} disabled={busy !== null} className={`${btn} shrink-0 text-xs`}>
+                <button onClick={() => void run(f.path, () => linkDetected(f.path))} disabled={busy !== null} className={`${btnSm} shrink-0`}>
                   <FolderPlus size={13} /> {busy === f.path ? t.linking : t.link}
                 </button>
               )}
@@ -100,7 +100,7 @@ export function DetectedFolders({ compact = false }: { compact?: boolean }) {
         {/* `btn`, like the per-row Link button and every other action in the
             app: these were text-engrave, the most muted token there is, and
             read as a caption rather than something to click. */}
-        <button onClick={() => void run("again", detectFolders)} disabled={busy !== null} className={`${btn} text-xs`}>
+        <button onClick={() => void run("again", detectFolders)} disabled={busy !== null} className={`${btnSm}`}>
           <RefreshCw size={13} className={busy === "again" ? "motion-safe:animate-spin" : ""} /> {t.lookAgain}
         </button>
         {/* Detection only knows the usual places. Someone who keeps projects
@@ -109,7 +109,7 @@ export function DetectedFolders({ compact = false }: { compact?: boolean }) {
             gets the same weight as Link. Hidden in `compact`: the first-run
             screen already shows its own primary "Link folder" button below. */}
         {!compact && (
-          <button onClick={() => void run("manual", addWatchedFolder)} disabled={busy !== null} className={`${btn} text-xs`}>
+          <button onClick={() => void run("manual", addWatchedFolder)} disabled={busy !== null} className={`${btnSm}`}>
             <FolderPlus size={13} /> {busy === "manual" ? t.linking : t.addManually}
           </button>
         )}

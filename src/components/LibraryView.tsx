@@ -30,7 +30,7 @@ import {
 import { resolveBoards } from "../lib/pipeline";
 import { duplicateGroups } from "../lib/duplicates";
 import type { ProjectInfo, SongStatus } from "../types";
-import { ConfirmButton, StatusDot, StatusSelect, btn, btnPrimary } from "./ui";
+import { ConfirmButton, StatusDot, StatusSelect, btn, btnPrimary, btnDangerSm, btnSm } from "./ui";
 import { Chip, MixdownBadge, Toggle } from "../ui";
 import { errorText } from "../lib/errors";
 
@@ -619,7 +619,7 @@ export function LibraryView() {
                 setError(errorText(e));
               }
             }}
-            className={`${btn} py-1 text-xs text-red-300 hover:bg-red-500/10`}
+            className={`${btnDangerSm}`}
           />
           {deleted && (
             <span role="status" className="text-xs text-engrave">
@@ -640,14 +640,14 @@ export function LibraryView() {
                     setError(errorText(e));
                   }
                 }}
-                className={`${btn} py-1 text-xs text-red-300 hover:bg-red-500/10`}
+                className={`${btnDangerSm}`}
               />
             </>
           )}
           <button
             onClick={() => startPackage(selectedPaths).catch((e) => setError(errorText(e)))}
             disabled={packaging || demoMode || selectedPaths.length === 0}
-            className={`${btn} ml-auto py-1 text-xs`}
+            className={`${btnSm} ml-auto`}
             title={t.packageTitle}
           >
             <Package size={13} /> {t.packageN(selectedPaths.length)}
@@ -677,14 +677,14 @@ export function LibraryView() {
                 rescan().catch((e) => setError(errorText(e)));
               }}
               disabled={scanning}
-              className={`${btn} py-1 text-xs`}
+              className={`${btnSm}`}
             >
               <RefreshCw size={12} /> {t.retry}
             </button>
             <button
               onClick={() => repointFolder(folder).catch((e) => setError(errorText(e)))}
               title={t.repointTitle}
-              className={`${btn} py-1 text-xs`}
+              className={`${btnSm}`}
             >
               <FolderSearch size={12} /> {t.repoint}
             </button>
@@ -692,7 +692,7 @@ export function LibraryView() {
               label={t.unlink}
               confirmLabel={t.unlinkConfirm}
               onConfirm={() => removeWatchedFolder(folder).catch((e) => setError(errorText(e)))}
-              className={`${btn} py-1 text-xs`}
+              className={`${btnSm}`}
             />
           </div>
         ))}
@@ -718,7 +718,7 @@ export function LibraryView() {
             <Music2 size={28} />
             <div className="text-sm">{scanning ? t.scanning : t.noMatch}</div>
             {!scanning && filtersOn && (
-              <button onClick={resetLibraryFilters} className={`${btn} mt-1 text-xs`}>
+              <button onClick={resetLibraryFilters} className={`${btnSm} mt-1`}>
                 <X size={12} /> {t.clearFilters}
               </button>
             )}
@@ -847,7 +847,7 @@ export function LibraryView() {
                       )}
                     </td>
                     <td className="px-2 py-2">
-                      <StatusSelect compact value={meta?.status} onChange={(status) => updateSong(project.path, { status })} />
+                      <StatusSelect compact name={project.name} value={meta?.status} onChange={(status) => updateSong(project.path, { status })} />
                     </td>
                     <td className="px-2 py-2 font-mono text-[13px] tabular-nums text-body">{formatBpm(project.tempoBpm)}</td>
                     <td className="px-2 py-2 font-mono text-[13px] text-body">
@@ -982,7 +982,7 @@ function BulkSelect({
   onPick: (value: string) => void;
 }) {
   return (
-    <label className={`${btn} relative cursor-pointer py-1 text-xs`}>
+    <label className={`${btnSm} relative cursor-pointer`}>
       {label}
       <select
         value="__"
