@@ -19,6 +19,7 @@ const C = dict(
     replaceFailedTitle: (name: string) => `Still paired with ${name}`,
     // Share
     pickSongFirst: "Pick a song first",
+    shareWhere: "Where does it go?",
     shareAsNew: "New song named",
     shareToExisting: "Add to an existing song",
     shareSendUnpaired: "Keep, send when paired",
@@ -29,6 +30,8 @@ const C = dict(
     leaveShareBody: "What was shared isn't kept anywhere yet.",
     leaveShareYes: "Leave",
     // Target picker
+    pickChoose: "Choose",
+    pickChange: "Change",
     pickTitle: (kinds: Kind[]) => (kinds.length === 1 ? { prod: "Pick a prod", beat: "Pick a beat", song: "Pick a song" }[kinds[0]] : "Pick a prod, beat or song"),
     noTargetFor: (kinds: Kind[]) => (kinds.length === 1 ? { prod: "No prod picked", beat: "No beat picked", song: "No song picked" }[kinds[0]] : "Not for a beat or song yet"),
     pickerEmpty: "Nothing here yet: sync to load your computer's library.",
@@ -71,6 +74,7 @@ const C = dict(
     linkUnreadable: "L'association de ce téléphone ne peut pas être lue pour l'instant. Touche d'abord Réessayer, puis rouvre le lien.",
     replaceFailedTitle: (name: string) => `Toujours associé à ${name}`,
     pickSongFirst: "Choisis d'abord un son",
+    shareWhere: `Ça va où${NB}?`,
     shareAsNew: "Nouveau son nommé",
     shareToExisting: "Ajouter à un son existant",
     shareSendUnpaired: "Garder, envoyer une fois associé",
@@ -80,6 +84,8 @@ const C = dict(
     leaveShareTitle: `Laisser ce partage${NB}?`,
     leaveShareBody: "Ce qui a été partagé n'est encore gardé nulle part.",
     leaveShareYes: "Laisser",
+    pickChoose: "Choisir",
+    pickChange: "Changer",
     pickTitle: (kinds: Kind[]) => (kinds.length === 1 ? { prod: "Choisis une prod", beat: "Choisis un beat", song: "Choisis un son" }[kinds[0]] : "Choisis une prod, un beat ou un son"),
     noTargetFor: (kinds: Kind[]) => (kinds.length === 1 ? { prod: "Aucune prod choisie", beat: "Aucun beat choisi", song: "Aucun son choisi" }[kinds[0]] : "Pas encore pour un beat ou un son"),
     pickerEmpty: `Rien pour l'instant${NB}: synchronise pour charger la bibliothèque de ton ordi.`,

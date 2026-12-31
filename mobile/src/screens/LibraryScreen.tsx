@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { FlatList, Keyboard, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { PairingUnreadable } from "../components/PairingUnreadable";
 import { Button, Facts, Led } from "../components/ui";
 import { tr } from "../lib/i18n";
@@ -47,11 +47,13 @@ export function LibraryScreen({ kind, onKind, onOpen, onPair }: Props) {
   if (!paired && unreadable) return <PairingUnreadable />;
   if (!paired) {
     return (
-      <View style={styles.unpaired}>
+      <ScrollView contentContainerStyle={styles.unpaired}>
         <Text style={styles.unpairedText}>{t.libUnpaired}</Text>
         <PairSteps />
-        <Button label={t.scan} variant="primary" onPress={onPair} style={{ marginTop: 20 }} />
-      </View>
+        {/* The main action sits at the bottom, under the thumb. */}
+        <View style={{ flex: 1, minHeight: 20 }} />
+        <Button label={t.scan} variant="primary" onPress={onPair} />
+      </ScrollView>
     );
   }
 
@@ -93,7 +95,9 @@ export function LibraryScreen({ kind, onKind, onOpen, onPair }: Props) {
         keyExtractor={(i) => itemKey(i.kind, i.id)}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: C.rule }} />}
+        ItemSeparatorComponent={() => <View style={{ height: 1, marginHorizontal: 12, backgroundColor: C.rule }} />}
+        ListHeaderComponent={items.length > 0 ? <View style={styles.listEdge} /> : undefined}
+        ListFooterComponent={items.length > 0 ? <View style={styles.listEdge} /> : undefined}
         ListEmptyComponent={<Text style={styles.empty}>{empty}</Text>}
         refreshControl={<RefreshControl refreshing={pulled && syncing} onRefresh={pull} colors={[C.cream]} progressBackgroundColor={C.ruleStrong} tintColor={C.cream} />}
         renderItem={({ item }) => {
@@ -118,9 +122,9 @@ export function LibraryScreen({ kind, onKind, onOpen, onPair }: Props) {
 export function PairSteps() {
   const t = tr(T);
   return (
-    <View style={{ marginTop: 14, gap: 10 }}>
+    <View style={{ marginTop: 6 }}>
       {[t.pairStep1, t.pairStep2, t.pairStep3].map((step, i) => (
-        <View key={i} style={{ flexDirection: "row", gap: 10 }}>
+        <View key={i} style={styles.step}>
           <Text style={styles.stepNum}>{i + 1}</Text>
           <Text style={styles.stepText}>{step}</Text>
         </View>
@@ -154,8 +158,12 @@ function Row({ item, hasNote, pending, conflict, gone, onPress }: { item: Item; 
         {/* Wraps under itself at a large font size instead of being cut (smoke polish). */}
         {facts ? <Facts bpm={item.bpm} musicalKey={item.key} style={{ textAlign: "right" }} numberOfLines={2} /> : null}
         {conflict || hasNote || pending ? (
-          <View style={{ marginTop: 6 }}>
-            <Led color={conflict ? C.hot : pending ? C.warn : C.ok} size={8} label={conflict ? t.conflictLed : pending ? t.noteWaiting : t.hasNote} />
+          // The LED with its word: the state is never colour alone.
+          <View style={styles.noteState} accessible accessibilityLabel={conflict ? t.conflictLed : pending ? t.noteWaiting : t.hasNote}>
+            <Led color={conflict ? C.hot : pending ? C.warn : C.ok} size={7} />
+            <Text style={[styles.noteWord, { color: conflict ? C.hot : pending ? C.warn : C.ok }]} numberOfLines={1}>
+              {conflict ? t.noteWordConflict : pending ? t.noteWordWaiting : t.noteWord}
+            </Text>
           </View>
         ) : null}
       </View>
@@ -164,24 +172,28 @@ function Row({ item, hasNote, pending, conflict, gone, onPress }: { item: Item; 
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: "row", marginHorizontal: 16, marginTop: 12, borderWidth: 1, borderColor: C.ruleStrong, borderRadius: RADIUS, overflow: "hidden" },
-  // 48 dp: the smallest comfortable tap target.
-  tab: { flex: 1, minHeight: 48, paddingVertical: 6, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", backgroundColor: C.panel },
+  tabs: { flexDirection: "row", gap: 3, padding: 3, marginHorizontal: 12, marginTop: 12, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well },
+  // 48 dp with the frame: the smallest comfortable tap target.
+  tab: { flex: 1, minHeight: 42, paddingVertical: 6, paddingHorizontal: 4, alignItems: "center", justifyContent: "center", borderRadius: RADIUS - 1 },
   tabOn: { backgroundColor: C.cream },
   tabText: { fontFamily: FONT.display, fontSize: 15, color: C.body, textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center" },
-  searchBox: { marginHorizontal: 16, marginVertical: 10, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.chassis },
+  searchBox: { marginHorizontal: 12, marginVertical: 10, flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.chassis },
   search: { flex: 1, minHeight: 48, paddingHorizontal: 10, paddingVertical: 8, color: C.cream, fontSize: 15 },
   clear: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   clearText: { color: C.body, fontSize: 24, lineHeight: 26 },
-  row: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: C.panel },
+  row: { flexDirection: "row", alignItems: "center", marginHorizontal: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: C.panel, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.rule },
+  listEdge: { height: 1, marginHorizontal: 12, backgroundColor: C.rule },
+  noteState: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 5 },
+  noteWord: { fontSize: 12 },
+  step: { flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.rule },
   rowTitle: { color: C.cream, fontSize: 16, fontWeight: "600" },
   rowSub: { color: C.body, fontSize: 13, flexShrink: 1 },
   // BPM · key keeps its words: the title (one line, cut) gives way; a very long key wraps within half the row.
   right: { alignItems: "flex-end", marginLeft: 12, maxWidth: "50%", flexShrink: 0 },
   // Starts below where Android's pull spinner rests (it sat on the text: device pass, 2026-11-04).
   empty: { color: C.engrave, textAlign: "center", padding: 32, paddingTop: 88, fontSize: 14, lineHeight: 20 },
-  unpaired: { padding: 20 },
+  unpaired: { padding: 16, flexGrow: 1 },
   unpairedText: { color: C.body, fontSize: 15, lineHeight: 21 },
-  stepNum: { fontFamily: FONT.display, fontSize: 20, color: C.cream, width: 18 },
-  stepText: { color: C.cream, fontSize: 15, lineHeight: 21, flex: 1 },
+  stepNum: { fontFamily: FONT.display, fontSize: 26, lineHeight: 28, color: C.cream, width: 20 },
+  stepText: { color: C.body, fontSize: 15, lineHeight: 21, flex: 1 },
 });

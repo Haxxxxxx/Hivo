@@ -9,13 +9,11 @@ import { lang } from "../lib/i18n";
 import { findItem, type Item, type Kind } from "../lib/sync";
 import { progress, type OutItem } from "../lib/outbox";
 import { removeOut, requestSync, retryOut, useApp } from "../store";
-import { C } from "../theme";
+import { C, FONT, RADIUS } from "../theme";
 import { Button, Engrave, Led } from "./ui";
 
 type Props = {
-  onIdea: (id: string | null) => void;
-  onRecord: () => void;
-  onPick: () => void;
+  onIdea: (id: string) => void;
   /** A take not kept yet: RecordScreen reopens it to keep or discard. */
   onDraft: (id: string) => void;
   /** The tab is on screen (not under Library or a pushed screen): a memo stops playing once it isn't. */
@@ -54,8 +52,9 @@ function statusLine(st: CaptureStatus, row: CaptureRow, find: Find): { text: str
   }
 }
 
-/** The Capture home: New idea / Record / Add a file, then every capture grouped by what it needs. */
-export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onIdea, onRecord, onPick, onDraft, active }, ref) {
+/** The Capture home: every capture grouped by what it needs. Record, Idea
+ * and File are the dock under it (App.tsx). */
+export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onIdea, onDraft, active }, ref) {
   // Select the stored arrays (stable) and derive here: a selector that builds
   // a new array on every read makes useSyncExternalStore loop forever.
   const ideas = useApp((st) => st.ideas);
@@ -145,23 +144,22 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={styles.actions}>
-        <Button label={s().newIdea} variant="primary" onPress={() => onIdea(null)} />
-        <View style={styles.actionRow}>
-          <Button label={s().record} onPress={onRecord} style={styles.action} />
-          <Button label={s().addFile} onPress={onPick} style={styles.action} />
-        </View>
-      </View>
       <SectionList
         ref={list}
         sections={sections}
         keyExtractor={(row) => `${row.kind}:${row.id}`}
-        renderSectionHeader={({ section }) => <Engrave style={styles.section}>{section.title}</Engrave>}
+        renderSectionHeader={({ section }) => <Text style={styles.section} accessibilityRole="header">{section.title}</Text>}
         renderSectionFooter={({ section }) => (section.key === "done" && hasMemoDone ? <Text style={styles.footnote}>{s().keptDays}</Text> : null)}
-        ItemSeparatorComponent={() => <View style={{ height: 1, backgroundColor: C.rule }} />}
-        ListEmptyComponent={<Text style={styles.empty}>{s().emptyCapture}</Text>}
+        ItemSeparatorComponent={() => <View style={{ height: 6 }} />}
+        ListEmptyComponent={
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTitle} accessibilityRole="header">{s().emptyCaptureTitle}</Text>
+            <Text style={styles.empty}>{s().emptyCapture}</Text>
+          </View>
+        }
+        ListFooterComponent={!paired && sections.length > 0 ? <Text style={styles.footnote}>{s().captureUnpairedNote}</Text> : undefined}
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24, flexGrow: 1 }}
         refreshControl={paired ? <RefreshControl refreshing={pulled && syncing} onRefresh={pull} colors={[C.cream]} progressBackgroundColor={C.raised} tintColor={C.cream} /> : undefined}
         renderItem={({ item: row }) => {
           const st = statusLine(row.status, row, find);
@@ -177,8 +175,8 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
             const label = row.idea.title.trim() || row.idea.text.trim().split("\n")[0] || "…";
             return (
               <Pressable onPress={() => onIdea(row.idea.id)} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.raised }]}>
-                {status}
                 <Text style={styles.rowTitle} numberOfLines={1}>{label}</Text>
+                {status}
                 <Engrave style={styles.meta}>{[s().ideaLabel, row.idea.target?.title, when(row.idea.updatedAt, now, lg)].filter(Boolean).join(" · ")}</Engrave>
               </Pressable>
             );
@@ -198,8 +196,8 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
               onAccessibilityAction={(e) => e.nativeEvent.actionName === "remove" && confirmRemove(o)}
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.raised }]}
             >
-              {status}
               <Text style={styles.rowTitle} numberOfLines={1}>{title}</Text>
+              {status}
               {o.title.trim() || o.type !== "memo" ? <Engrave style={styles.meta}>{meta}</Engrave> : null}
               {row.status.kind === "sending" ? (
                 <View style={styles.bar}>
@@ -230,19 +228,19 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
 });
 
 const styles = StyleSheet.create({
-  actions: { marginHorizontal: 16, marginTop: 12, marginBottom: 4, gap: 8 },
-  actionRow: { flexDirection: "row", gap: 8 },
-  action: { flex: 1, paddingHorizontal: 6 },
-  section: { marginHorizontal: 16, marginTop: 16, marginBottom: 6 },
-  footnote: { color: C.engrave, fontSize: 13, lineHeight: 18, marginHorizontal: 16, marginTop: 8 },
-  row: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: C.panel },
-  rowTitle: { color: C.cream, fontSize: 16, fontWeight: "600", marginTop: 4 },
+  section: { marginHorizontal: 12, marginTop: 16, marginBottom: 6, color: C.cream, fontSize: 13, fontWeight: "700" },
+  footnote: { color: C.engrave, fontSize: 13, lineHeight: 18, marginHorizontal: 12, marginTop: 8 },
+  // One card per capture.
+  row: { marginHorizontal: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS },
+  rowTitle: { color: C.cream, fontSize: 16, fontWeight: "600" },
   meta: { marginTop: 4 },
-  sub: { flexDirection: "row", gap: 6 },
+  sub: { flexDirection: "row", gap: 6, marginTop: 3 },
   rowStatus: { color: C.body, fontSize: 13, lineHeight: 18, flexShrink: 1 },
   // Room above and below so the compact buttons' 48 dp touch area fits (Android clips hitSlop to the parent).
   buttons: { flexDirection: "row", gap: 12, marginTop: 4, paddingVertical: 8 },
   bar: { height: 4, backgroundColor: C.rule, borderRadius: 2, marginTop: 8, overflow: "hidden" },
   fill: { height: 4, backgroundColor: C.body },
-  empty: { color: C.engrave, textAlign: "center", padding: 32, fontSize: 14, lineHeight: 20 },
+  emptyBox: { flex: 1, justifyContent: "center", paddingHorizontal: 20, paddingVertical: 32, gap: 8 },
+  emptyTitle: { fontFamily: FONT.display, fontSize: 28, color: C.cream, textTransform: "uppercase", letterSpacing: 0.5 },
+  empty: { color: C.body, fontSize: 14, lineHeight: 20 },
 });

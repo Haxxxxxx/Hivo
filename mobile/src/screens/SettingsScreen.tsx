@@ -5,7 +5,7 @@ import { c } from "../captureStrings";
 import { confirmUnpair } from "../components/confirmUnpair";
 import { FeedbackPanel } from "../components/FeedbackPanel";
 import { ScreenHeader } from "../components/ScreenHeader";
-import { Button, Engrave, Led, Spinner } from "../components/ui";
+import { Button, Led, Spinner } from "../components/ui";
 import { UpdateCheck } from "../components/UpdateCheck";
 import type { LookResult } from "../lib/discover";
 import { tr } from "../lib/i18n";
@@ -56,8 +56,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           <Fact label={t.addresses} value={pairing ? `${pairing.hosts.join(", ")} · ${pairing.port}` : "—"} mono />
           <Fact label={t.thisPhone} value={phoneName()} />
           <Fact label={t.version} value={appVersion()} mono />
+          <Fact label={t.languageLabel} value={t.languageFollows} last />
         </View>
-        <Text style={styles.note}>{t.language}</Text>
 
         {pairing ? (
           // The computer's address changed (a new router, DHCP): sealed hellos find it. Only when tapped.
@@ -83,24 +83,27 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         {hasUpdateRow(Constants.expoConfig?.extra?.distribution) ? <UpdateCheck style={{ marginTop: S.xl }} /> : null}
 
         {/* Nothing to unpair from when no computer is paired. */}
-        {pairing ? <Button label={t.forget} variant="danger" onPress={confirmUnpair} style={{ marginTop: S.xl }} /> : null}
+        {pairing ? <Button label={t.forget} variant="danger" onPress={confirmUnpair} style={{ marginTop: S.xl, alignSelf: "flex-start" }} /> : null}
       </ScrollView>
     </View>
   );
 }
 
-function Fact({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+/** One line of the facts panel: what it is on the left, its value on the right. */
+function Fact({ label, value, mono, last }: { label: string; value: string; mono?: boolean; last?: boolean }) {
   return (
-    <View style={{ paddingVertical: S.sm }}>
-      <Engrave>{label}</Engrave>
+    <View style={[styles.fact, last && { borderBottomWidth: 0 }]} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={styles.factLabel}>{label}</Text>
       <Text style={[styles.value, mono && { fontFamily: FONT.mono, fontSize: 13 }]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, paddingHorizontal: 14, paddingVertical: 6 },
-  value: { color: C.cream, fontSize: 15, marginTop: 2 },
+  panel: { backgroundColor: C.panel, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS },
+  fact: { flexDirection: "row", alignItems: "center", gap: S.md, minHeight: 44, paddingHorizontal: S.md, paddingVertical: S.sm, borderBottomWidth: 1, borderBottomColor: C.rule },
+  factLabel: { color: C.engrave, fontSize: 14 },
+  value: { color: C.cream, fontSize: 15, flex: 1, textAlign: "right" },
   note: { color: C.engrave, fontSize: 13, marginTop: 10 },
   result: { color: C.body, fontSize: 14, lineHeight: 20, marginTop: S.sm },
   looking: { flexDirection: "row", alignItems: "center", gap: S.sm, minHeight: 48, paddingHorizontal: S.md, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.panel },

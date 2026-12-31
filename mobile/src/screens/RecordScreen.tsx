@@ -16,14 +16,14 @@ import { fileDurationMs, holdMainForBind, onCall, startRecordingWatch, stopRecor
 import { c } from "../captureStrings";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { TargetPicker } from "../components/TargetPicker";
-import { Button, Engrave, Led } from "../components/ui";
+import { Button, Dialog, Led, Readout } from "../components/ui";
 import { adopt, deleteFile, SpaceError } from "../files";
 import { s } from "../inboxStrings";
 import type { IdeaTarget } from "../lib/ideas";
 import { MAX_MEMO_MS, MIN_MEMO_MS } from "../lib/outbox";
 import { BIND_HOLD_MS, noticePermission, recordingAudioMode, recordsInBackground, screenOnGuardMode, shouldAskNotice, showBackgroundHint, stopOnBackground, stopReason, takeIsOpen, type NoticePermission } from "../lib/recording";
 import { addOutItem, getState, keepDraftOut, newOutId, removeOut, requestSync, updateDraft } from "../store";
-import { C, FONT, RADIUS, S } from "../theme";
+import { C, RADIUS, S } from "../theme";
 
 /** `id`: the take's draft in the outbox (adopted at Stop, so a killed app
  * keeps it); null only when that copy failed (then it's only in the cache). */
@@ -178,11 +178,10 @@ export function RecordScreen({ target: initialTarget, onDone, backRef, draftId }
     setMessage(null);
   }
 
+  /** "Discard this take?" is on screen; what Discard then does. */
+  const [asking, setAsking] = useState<{ then: () => void } | null>(null);
   function confirmDiscard(then: () => void) {
-    Alert.alert(s().discardTitle, s().discardBody, [
-      { text: s().cancel, style: "cancel" },
-      { text: s().recDiscard, style: "destructive", onPress: then },
-    ]);
+    setAsking({ then });
   }
 
   /** Back (on screen or hardware): never during a take (it says so); a finished take is confirmed first. */
@@ -345,14 +344,20 @@ export function RecordScreen({ target: initialTarget, onDone, backRef, draftId }
   return (
     <View style={{ flex: 1 }}>
       {/* Back during a take says "Stop the recording first" instead of leaving. */}
-      <ScreenHeader title={s().recTitle} onBack={back} />
-      <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg }} keyboardShouldPersistTaps="handled">
-        <View style={styles.meter}>
-          <Led color={recording ? C.missing : phase.kind === "done" ? C.ok : C.engrave} size={12} />
-          <Text style={styles.clock}>{clock(phase.kind === "done" ? phase.durationMs : rec.durationMillis)}</Text>
+      <ScreenHeader title={s().recTitle} onBack={back} titleLines={1}>
+        {/* A clock and an LED only: the app has no level meter. */}
+        <View style={styles.state} accessibilityLiveRegion="polite">
+          <Led color={recording ? C.missing : phase.kind === "done" ? C.ok : C.engrave} size={7} />
+          <Text style={styles.stateText} numberOfLines={1}>
+            {recording ? s().recStateRecording : phase.kind === "done" ? s().recStateStopped(clock(phase.durationMs)) : s().recStateReady}
+          </Text>
         </View>
-        <Engrave>{s().recMax(MAX_MEMO_MS / 60000)}</Engrave>
-        {recording && hint ? <Text style={styles.msg}>{s().recInBackground}</Text> : null}
+      </ScreenHeader>
+      <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.md, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <View style={{ paddingVertical: S.md }}>
+          <Readout value={clock(phase.kind === "done" ? phase.durationMs : rec.durationMillis)} size={48} />
+        </View>
+        {phase.kind !== "done" ? <Text style={styles.hint}>{recording && hint ? `${s().recInBackground} ${s().recMax(MAX_MEMO_MS / 60000)}` : s().recMax(MAX_MEMO_MS / 60000)}</Text> : null}
         {recording && screenOn ? (
           <View style={styles.box}>
             <Text style={styles.msg}>{s().recScreenOn}</Text>
@@ -379,8 +384,14 @@ export function RecordScreen({ target: initialTarget, onDone, backRef, draftId }
           </View>
         ) : null}
 
-        {phase.kind === "idle" ? <Button label={s().recStart} variant="primary" onPress={() => void start()} /> : null}
-        {recording ? <Button label={s().recStop} variant="primary" onPress={() => void stop()} /> : null}
+        {phase.kind !== "done" ? (
+          // The one key of the screen, at the bottom under the thumb.
+          <>
+            <View style={{ flex: 1, minHeight: S.lg }} />
+            {phase.kind === "idle" ? <Button label={s().recStart} variant="primary" onPress={() => void start()} style={styles.main} /> : null}
+            {recording ? <Button label={s().recStop} variant="primary" onPress={() => void stop()} style={styles.main} /> : null}
+          </>
+        ) : null}
 
         {phase.kind === "done" ? (
           <View style={{ gap: S.md }}>
@@ -404,23 +415,40 @@ export function RecordScreen({ target: initialTarget, onDone, backRef, draftId }
                 if (phase.id) updateDraft(phase.id, { target: t });
               }}
             />
-            <View style={{ flexDirection: "row", gap: S.sm }}>
-              <Button label={s().recDiscard} variant="danger" onPress={() => confirmDiscard(discard)} />
-              <View style={{ flex: 1 }} />
-              <Button label={s().recSave} variant="primary" disabled={busy} onPress={() => void keep()} />
-            </View>
           </View>
         ) : null}
+        {phase.kind === "done" ? (
+          <>
+            <View style={{ flex: 1, minHeight: S.lg }} />
+            <Button label={s().recSave} variant="primary" disabled={busy} onPress={() => void keep()} style={styles.main} />
+            <Button label={s().recDiscard} variant="danger" onPress={() => confirmDiscard(discard)} style={{ alignSelf: "flex-start" }} />
+          </>
+        ) : null}
       </ScrollView>
+      <Dialog visible={asking !== null} title={s().discardTitle} body={s().discardBody} onClose={() => setAsking(null)}>
+        <Button label={s().discardKeep} onPress={() => setAsking(null)} style={{ flex: 1 }} />
+        <Button
+          label={s().recDiscard}
+          variant="danger"
+          style={{ flex: 1 }}
+          onPress={() => {
+            const then = asking?.then;
+            setAsking(null);
+            then?.();
+          }}
+        />
+      </Dialog>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  meter: { flexDirection: "row", alignItems: "center", gap: S.md, paddingVertical: 18, paddingHorizontal: S.lg, backgroundColor: C.panel, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS },
-  clock: { fontFamily: FONT.mono, fontSize: 40, color: C.cream },
+  state: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  stateText: { color: C.body, fontSize: 13, lineHeight: 18, flexShrink: 1 },
+  hint: { color: C.body, fontSize: 14, lineHeight: 20 },
+  main: { minHeight: 56 },
   box: { borderWidth: 1, borderColor: C.warn, borderRadius: RADIUS, padding: 10, backgroundColor: C.panel },
   reason: { borderLeftWidth: 3, borderLeftColor: C.warn, paddingLeft: 10 },
   msg: { color: C.cream, fontSize: 14, lineHeight: 20 },
-  input: { borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.chassis, color: C.cream, paddingHorizontal: 10, paddingVertical: 10, fontSize: 15 },
+  input: { borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well, color: C.cream, paddingHorizontal: 10, paddingVertical: 10, fontSize: 15 },
 });

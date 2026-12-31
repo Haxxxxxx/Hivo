@@ -7,8 +7,8 @@ import type { IdeaTarget } from "../lib/ideas";
 import { allItems, KINDS, type Kind } from "../lib/sync";
 import { requestSync, useApp } from "../store";
 import { T } from "../strings";
-import { C, FONT, RADIUS, S } from "../theme";
-import { Button, Engrave } from "./ui";
+import { C, FONT, RADIUS, S, STAGE_COLOR, UNSORTED_COLOR } from "../theme";
+import { Button, Engrave, Led } from "./ui";
 
 /** "For: <prod / beat / song>" with a picker over the synced library.
  * `kinds` limits what can be picked (an export can only go to a song), and
@@ -41,14 +41,20 @@ export function TargetPicker({ value, onChange, disabled, kinds = KINDS, label: 
         accessibilityRole="button"
         accessibilityLabel={s().forTargetLabel(shown)}
       >
-        <Text style={[styles.value, !value && { color: C.engrave }]} numberOfLines={2}>
+        <Text style={[styles.value, !value && { color: C.body }]} numberOfLines={2}>
           {shown}
         </Text>
+        {/* Looks like a key; the whole row is the button. */}
+        <View style={styles.choose} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Text style={styles.chooseText}>{value ? c().pickChange : c().pickChoose}</Text>
+        </View>
       </Pressable>
 
-      <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={styles.modal}>
-          <Text style={styles.title}>{c().pickTitle(kinds)}</Text>
+      <Modal visible={open} transparent statusBarTranslucent animationType="slide" onRequestClose={() => setOpen(false)}>
+        {/* A sheet over the dimmed screen; a tap above it closes it. */}
+        <Pressable style={styles.scrim} onPress={() => setOpen(false)} accessibilityLabel={s().cancel} accessibilityRole="button" />
+        <View style={styles.modal} accessibilityViewIsModal>
+          <Text style={styles.title} accessibilityRole="header">{c().pickTitle(kinds)}</Text>
           {kinds.length > 1 ? (
             <View style={styles.tabs}>
               {kinds.map((k) => (
@@ -85,7 +91,14 @@ export function TargetPicker({ value, onChange, disabled, kinds = KINDS, label: 
                 style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.raised }]}
               >
                 <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
-                {item.subtitle ? <Text style={styles.rowSub} numberOfLines={1}>{item.subtitle}</Text> : null}
+                {item.kind === "song" ? (
+                  <View style={styles.stage}>
+                    <Led color={item.stage ? STAGE_COLOR[item.stage] ?? UNSORTED_COLOR : UNSORTED_COLOR} size={7} />
+                    <Text style={[styles.rowSub, { marginTop: 0 }]} numberOfLines={1}>{item.stage ? t.stage[item.stage] ?? item.subtitle : item.subtitle}</Text>
+                  </View>
+                ) : item.subtitle ? (
+                  <Text style={styles.rowSub} numberOfLines={1}>{item.subtitle}</Text>
+                ) : null}
               </Pressable>
             )}
           />
@@ -110,16 +123,21 @@ export function TargetPicker({ value, onChange, disabled, kinds = KINDS, label: 
 }
 
 const styles = StyleSheet.create({
-  field: { marginTop: 6, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.chassis, paddingHorizontal: 10, paddingVertical: 10 },
-  value: { color: C.cream, fontSize: 15 },
-  modal: { flex: 1, backgroundColor: C.chassis, paddingTop: S.xl },
+  field: { marginTop: 6, flexDirection: "row", alignItems: "center", gap: S.sm, minHeight: 56, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.panel, paddingLeft: S.md, paddingRight: S.sm, paddingVertical: S.sm },
+  value: { color: C.cream, fontSize: 15, flex: 1 },
+  choose: { minHeight: 40, justifyContent: "center", paddingHorizontal: 14, borderWidth: 1, borderColor: C.ruleStrong, borderRadius: RADIUS, backgroundColor: C.raised },
+  chooseText: { fontFamily: FONT.display, fontSize: 16, letterSpacing: 0.6, textTransform: "uppercase", color: C.cream },
+  scrim: { flex: 1, minHeight: 72, backgroundColor: "rgba(0,0,0,0.7)" },
+  // Up to four fifths of the screen, from the bottom.
+  modal: { height: "80%", backgroundColor: C.panel, paddingTop: S.lg, borderTopWidth: 1, borderTopColor: C.ruleStrong },
   title: { fontFamily: FONT.display, fontSize: 24, color: C.cream, textTransform: "uppercase", marginHorizontal: S.lg },
-  tabs: { flexDirection: "row", marginHorizontal: S.lg, marginTop: S.md, borderWidth: 1, borderColor: C.ruleStrong, borderRadius: RADIUS, overflow: "hidden" },
-  tab: { flex: 1, minHeight: 48, paddingVertical: 8, alignItems: "center", justifyContent: "center", backgroundColor: C.panel },
+  tabs: { flexDirection: "row", gap: 3, padding: 3, marginHorizontal: S.lg, marginTop: S.md, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well },
+  tab: { flex: 1, minHeight: 42, paddingVertical: 8, alignItems: "center", justifyContent: "center", borderRadius: RADIUS - 1 },
   tabOn: { backgroundColor: C.cream },
+  stage: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
   tabText: { fontFamily: FONT.display, fontSize: 15, color: C.body, textTransform: "uppercase" },
-  search: { marginHorizontal: S.lg, marginVertical: 10, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, color: C.cream, fontSize: 15 },
-  row: { paddingHorizontal: S.lg, paddingVertical: S.md, backgroundColor: C.panel },
+  search: { marginHorizontal: S.lg, marginVertical: 10, minHeight: 48, paddingHorizontal: 10, paddingVertical: 8, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well, color: C.cream, fontSize: 15 },
+  row: { paddingHorizontal: S.lg, paddingVertical: S.md, backgroundColor: C.chassis },
   rowTitle: { color: C.cream, fontSize: 16, fontWeight: "600" },
   rowSub: { color: C.body, fontSize: 13, marginTop: 2 },
   emptyBox: { padding: S.xl, gap: S.md },

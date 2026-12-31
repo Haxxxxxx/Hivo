@@ -13,7 +13,7 @@ import { checkShared, isZip, sharedName, type OutFile } from "../lib/outbox";
 import { fileNameFor, isBandlabShare, shareText, skippedLabel, titleFromShare } from "../lib/shareMeta";
 import type { Kind } from "../lib/sync";
 import { addIdea, addOutItem, flushExtras, newOutId, requestSync, useApp } from "../store";
-import { C, FONT, RADIUS, S } from "../theme";
+import { C, RADIUS, S } from "../theme";
 
 export type IncomingShare = {
   /** `mime`: the type the sharing app sent (fills in a missing or odd extension). */
@@ -120,7 +120,7 @@ export function ShareScreen({ share, onDone, onIdea, backRef, waiting = 0 }: { s
       <ScreenHeader title={s().shareTitle} onBack={leave}>
         {waiting > 0 ? <Engrave style={{ marginTop: S.xs }}>{c().shareMoreWaiting(waiting)}</Engrave> : null}
       </ScreenHeader>
-      <ScrollView contentContainerStyle={{ padding: S.lg, gap: 14 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: S.lg, gap: 14, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
         {!paired ? <Text style={styles.note}>{s().shareNotPaired}</Text> : null}
 
         {hasFiles ? (
@@ -161,12 +161,17 @@ export function ShareScreen({ share, onDone, onIdea, backRef, waiting = 0 }: { s
         {hasFiles ? (
           // An export becomes a new song, or joins one the computer has: one choice, said plainly.
           <View style={{ gap: S.sm }} accessibilityRole="radiogroup">
-            <Choice on={mode === "new"} label={c().shareAsNew} onPress={() => setMode("new")} />
-            {mode === "new" ? (
-              <TextInput value={title} onChangeText={setTitle} accessibilityLabel={c().shareAsNew} maxLength={200} placeholder={s().shareNamePlaceholder} placeholderTextColor={C.engrave} style={styles.input} />
-            ) : null}
-            <Choice on={mode === "existing"} label={c().shareToExisting} onPress={() => setMode("existing")} />
-            {mode === "existing" ? <TargetPicker value={target} onChange={setTarget} kinds={SONGS_ONLY} label={c().shareToExisting} /> : null}
+            <Text style={styles.ask}>{c().shareWhere}</Text>
+            <View style={[styles.option, mode === "new" && styles.optionOn]}>
+              <Choice on={mode === "new"} label={c().shareAsNew} onPress={() => setMode("new")} />
+              {mode === "new" ? (
+                <TextInput value={title} onChangeText={setTitle} accessibilityLabel={c().shareAsNew} maxLength={200} placeholder={s().shareNamePlaceholder} placeholderTextColor={C.engrave} style={styles.input} />
+              ) : null}
+            </View>
+            <View style={[styles.option, mode === "existing" && styles.optionOn]}>
+              <Choice on={mode === "existing"} label={c().shareToExisting} onPress={() => setMode("existing")} />
+              {mode === "existing" ? <TargetPicker value={target} onChange={setTarget} kinds={SONGS_ONLY} label={c().shareToExisting} /> : null}
+            </View>
           </View>
         ) : null}
         {/* An idea can go anywhere. */}
@@ -175,8 +180,10 @@ export function ShareScreen({ share, onDone, onIdea, backRef, waiting = 0 }: { s
         {error ? <Text style={styles.warn}>{error}</Text> : null}
         {/* "Add to an existing song" with none picked: say what's missing instead of a dead button. */}
         {hasFiles && needsSong ? <Text style={styles.note}>{c().pickSongFirst}</Text> : null}
-        {hasFiles ? <Button label={sendLabel} variant="primary" disabled={busy || needsSong} onPress={() => void send()} /> : null}
-        {!hasFiles && hasText ? <Button label={s().shareSaveIdea} variant="primary" disabled={busy} onPress={() => void keepIdea()} /> : null}
+        {/* The main action at the bottom, under the thumb. */}
+        <View style={{ flex: 1 }} />
+        {hasFiles ? <Button label={sendLabel} variant="primary" disabled={busy || needsSong} onPress={() => void send()} style={{ minHeight: 56 }} /> : null}
+        {!hasFiles && hasText ? <Button label={s().shareSaveIdea} variant="primary" disabled={busy} onPress={() => void keepIdea()} style={{ minHeight: 56 }} /> : null}
       </ScrollView>
     </View>
   );
@@ -197,9 +204,13 @@ const styles = StyleSheet.create({
   file: { color: C.cream, fontSize: 14, lineHeight: 20 },
   text: { color: C.cream, fontSize: 15, lineHeight: 21 },
   warn: { color: C.warn, fontSize: 14, lineHeight: 20 },
-  input: { borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.chassis, color: C.cream, paddingHorizontal: 10, paddingVertical: 10, fontSize: 15 },
+  input: { borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well, color: C.cream, minHeight: 48, paddingHorizontal: 10, paddingVertical: 10, fontSize: 15 },
+  ask: { color: C.cream, fontSize: 13, fontWeight: "700" },
+  // Each answer is a panel; the chosen one has the cream frame (selection is cream).
+  option: { padding: S.sm, gap: S.sm, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.panel },
+  optionOn: { borderColor: C.cream },
   choice: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 4, borderRadius: RADIUS },
   dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: C.ruleStrong },
   dotOn: { borderColor: C.cream, backgroundColor: C.cream },
-  choiceText: { color: C.cream, fontSize: 15, fontFamily: FONT.display, textTransform: "uppercase", letterSpacing: 0.4 },
+  choiceText: { color: C.cream, fontSize: 15, flex: 1 },
 });

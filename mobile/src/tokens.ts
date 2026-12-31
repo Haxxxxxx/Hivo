@@ -6,6 +6,8 @@ export const C = {
   chassis: "#0d0d0c",
   panel: "#161614",
   raised: "#1f1f1c",
+  /** The readout cells and editors: the darkest surface (desktop `--color-well`). */
+  well: "#000000",
   rule: "#2c2b27",
   ruleStrong: "#3d3c37",
   cream: "#f2efe8",

@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { c } from "../captureStrings";
 import { resetLocalCache } from "../store";
 import { C, S, TYPE } from "../theme";
-import { Button } from "./ui";
+import { Button, Led } from "./ui";
 
 /** A render that throws shows this instead of a white screen or a crash
  * loop: Reload, or reset the phone's library cache (a bad cache was the
@@ -38,9 +38,12 @@ function Fallback() {
   const [busy, setBusy] = useState(false);
   return (
     <ScrollView style={{ flex: 1, backgroundColor: C.chassis }} contentContainerStyle={styles.wrap}>
-      <Text style={TYPE.title}>{c().crashTitle}</Text>
+      <View style={{ flex: 1, minHeight: 48 }} />
+      <Led color={C.missing} size={10} />
+      <Text style={TYPE.title} accessibilityRole="header">{c().crashTitle}</Text>
       <Text style={styles.body}>{c().crashBody}</Text>
-      <Button label={c().reload} variant="primary" onPress={() => void reload()} />
+      <View style={{ flex: 1, minHeight: 24 }} />
+      <Button label={c().reload} variant="primary" onPress={() => void reload()} style={{ minHeight: 56 }} />
       <View style={{ gap: S.xs }}>
         <Button
           label={busy ? c().resetting : c().resetCache}
@@ -57,7 +60,7 @@ function Fallback() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { padding: S.xl, paddingTop: 64, gap: S.lg },
-  body: { color: C.cream, fontSize: 15, lineHeight: 21 },
+  wrap: { padding: S.lg, gap: S.md, flexGrow: 1 },
+  body: { color: C.body, fontSize: 15, lineHeight: 21 },
   note: { color: C.engrave, fontSize: 13, lineHeight: 18 },
 });
