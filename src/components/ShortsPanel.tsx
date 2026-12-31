@@ -164,7 +164,7 @@ export function ShortsPanel({
   }
 
   return (
-    <div className="rounded-lg border border-rule bg-panel p-4">
+    <div className="rounded border border-rule bg-panel p-4 shadow-plate">
       <div className="mb-3 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-engrave">
         <Clapperboard size={13} /> {t.heading}
       </div>
@@ -176,9 +176,9 @@ export function ShortsPanel({
         <div className="flex min-w-0 flex-1 flex-col gap-2.5 text-xs text-body">
           <p>{t.intro(snippets.map((s) => s.label).join(", "))}</p>
           {status?.encoder ? (
-            <div className="text-emerald-300/80">{t.ready(status.encoder)}</div>
+            <div className="text-ok">{t.ready(status.encoder)}</div>
           ) : status ? (
-            <div className="rounded-md border border-amber-400/20 bg-amber-500/[0.06] p-2.5 text-amber-100/80">
+            <div className="rounded border border-rule-strong bg-raised p-2.5 text-body">
               <div className="flex items-center gap-1.5 font-medium">
                 <AlertTriangle size={12} /> {errorTextOr(status.error) ?? (status.found ? t.confirmFound(status.found) : t.notFound)}
               </div>
@@ -202,11 +202,11 @@ export function ShortsPanel({
               <Clapperboard size={14} /> {state.kind === "running" ? t.rendering(snippets.length) : t.render(snippets.length)}
             </button>
             {blocker && (
-              <div className="mt-2 flex items-center gap-2 rounded-md border border-amber-400/25 bg-amber-500/[0.07] px-2.5 py-2 text-[12px] text-amber-100/90">
-                <AlertTriangle size={13} className="shrink-0 text-amber-300" />
+              <div className="mt-2 flex items-center gap-2 rounded border border-rule-strong bg-raised px-2.5 py-2 text-[12px] text-body">
+                <AlertTriangle size={13} className="shrink-0 text-warn" />
                 <span className="flex-1">{blocker.message}</span>
                 {blocker.action && (
-                  <button onClick={blocker.action.run} className="shrink-0 rounded bg-amber-400/20 px-2 py-1 font-medium text-amber-50 hover:bg-amber-400/30">
+                  <button onClick={blocker.action.run} className="shrink-0 rounded-[3px] bg-well px-2 py-1 font-semibold text-cream hover:bg-rule-strong">
                     {blocker.action.label}
                   </button>
                 )}
