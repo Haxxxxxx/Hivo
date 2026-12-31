@@ -70,7 +70,10 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 export type View =
+  // Home (home/HomeView).
   | "dashboard"
+  // The figures and charts, arranged by the user (Dashboard).
+  | "insights"
   // Songs: the library as a list, a board or a table (SongsView).
   | "library"
   // One song, on its own page (SongPage).
