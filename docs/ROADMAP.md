@@ -7,29 +7,28 @@
 ## 1. Where we are, in one minute
 
 - **What it is.** A desktop app (Mac and Windows) that watches the crew's music project folders and follows every song from the first session to release and promotion, with a web dashboard for the crew and an Android phone app for notes, lyrics, ideas and voice memos.
-- **Releases.** **v0.8.3** is the latest (2026-11-29). Two releases shipped after 0.8.1: **0.8.2** (2026-11-26: Windows detection of FL, plugins and project folders outside the defaults; a plugin-folders section in Settings; folders whose projects are nested deeper than four levels; network shares pointed at the mapped drive; linking a DAW folder by hand when detection finds nothing) and **0.8.3** (separate pipelines, per-card colours, deleting a song, the Duplicates and Leftovers screens, tags across a selection, draggable side panels, and a crewmate's move no longer refiling your own board). Installers: Mac universal .dmg, Windows setup .exe and the Android APK from the website, and the Android app on **Google Play (Production since 2026-11-12)**. Installed apps update themselves (signed updates from the Supabase `releases` bucket); website APKs show an update banner; Play installs update through Play. A version tag builds everything on the self-hosted Mac; the release job can also upload the AAB to Play as an internal-testing draft once the service account is set up (`docs/PLAY-CONSOLE.md` §4).
+- **Releases.** **v0.9.0** is the latest (2026-12-31: the V2 redesign and the nested-library fixes, detailed below). Before it, two releases shipped after 0.8.1: **0.8.2** (2026-11-26: Windows detection of FL, plugins and project folders outside the defaults; a plugin-folders section in Settings; folders whose projects are nested deeper than four levels; network shares pointed at the mapped drive; linking a DAW folder by hand when detection finds nothing) and **0.8.3** (separate pipelines, per-card colours, deleting a song, the Duplicates and Leftovers screens, tags across a selection, draggable side panels, and a crewmate's move no longer refiling your own board). Installers: Mac universal .dmg, Windows setup .exe and the Android APK from the website, and the Android app on **Google Play (Production since 2026-11-12)**. Installed apps update themselves (signed updates from the Supabase `releases` bucket); website APKs show an update banner; Play installs update through Play. A version tag builds everything on the self-hosted Mac; the release job can also upload the AAB to Play as an internal-testing draft once the service account is set up (`docs/PLAY-CONSOLE.md` §4).
 - **Release cadence:** no release per small fix. Fixes wait on `main` and ship together when a step is done; a patch release only for something that breaks installed apps.
 - **Phases.** Phase 0, 1a, 1b, 1c and 1d are built (checklist in section 7). One human item remains: the crew pitch (in progress, outside the repo).
 - **What's next: section 8.** The November 2026 plan (`docs/NOVEMBER-PLAN.md`, now in git history) is finished except two backlog items:
   - **Parts A, A2 and B** are done (the mobile companion shipped through 0.7.x).
   - **Part C:** C1 (delete a crew, owner tools on the website), C4 (stage log and the Pace block) and C5 ("In your prods" in Downloads and AIFF) shipped. Left: **C2** (a guided stems export) and **C3** (per-distributor formats, waiting on the list of distributors the crew uses).
   - **Review round 4** (`docs/REVIEW-2026-11.md`): the BREAKS items and the most useful leftovers are fixed; what is still open is listed there (the full review is in git history).
-- **On `main`, not released yet (2026-12-01):** three fixes to the same assumption — that a library is a flat `Projects/<Song>/` folder.
+- **Shipped in 0.9.0 (merged 2026-12-01):** three fixes to the same assumption — that a library is a flat `Projects/<Song>/` folder.
   - **#250:** the scan no longer loses songs in a nested tree. A folder named `Backup`, `User Library` or `Templates` ANYWHERE above a song used to take it out of the library without a word; FL, Ableton and REAPER mixdowns in a `Rendered/` folder now count; the export folder is read six levels deep instead of three; samples are looked for five levels inside the song's folder instead of three.
   - **#251:** the Leftovers screen finds orphaned folders below the first level. It could only ever see direct children of a linked folder, so it found nothing for anyone whose folders are nested — the case it exists for. A security review of the fix caught it offering a LIVE song's vocal takes for deletion when the project sat in a subfolder; that and three more holes are closed, each with a test.
   - **#252:** `.mcp.json` pins the Supabase MCP server to Hivo's own project.
-- **On `main`, not released yet (2026-12-31): the V2 redesign** (#284-#296, from the Claude Design handoff; nothing tagged). Every screen was rebuilt on the same model and the same data:
+- **Shipped in 0.9.0 (2026-12-31): the V2 redesign** (#284-#298, from the Claude Design handoff). Every screen was rebuilt on the same model and the same data:
   - **A new menu** (Home, Songs, Releases, Launch Kit, Crew; then Inbox, Digger, People, Cleanup, Insights; then Settings, Feedback) with one search field for songs, releases and people. The shared tab bar is gone.
   - **Home** says what needs you for the next dated release first; **Songs** is one page with List / Board / Table, one row of filters, a drawer and a full song page; **Releases** has List / Dates and a release page with Tracks, a run sheet of four posts and Details; **Launch Kit** is a hub and a kit in seven steps; **Settings** is six pages; **Crew** is one frame for its four pages; the **phone app** has Capture / Library and a bottom dock.
   - **New with it:** attach the final cover (checked: JPG or PNG, RGB, square, 3000 px or more), who does each kit step in a crew (shown on the crew card; migration `20261231000000_kit_assignees.sql` pushed 2026-12-31), a prod added on the phone from a YouTube link, and "Send to phone" for a kit's shorts and captions (shared from the phone through Android's share sheet; Hivo still never posts).
-  - **Checked by tests and builds only** (desktop, website, phone, Rust, database, the phone-sync end-to-end script). Not yet seen: the app inside Tauri (the cover picker, real folders, a render), the French on screen, the phone app on a device (share sheet, a YouTube link shared from YouTube), two real crew accounts. Do that pass before tagging.
+  - **Checked by tests and builds only** (desktop, website, phone, Rust, database, the phone-sync end-to-end script). Not yet seen: the app inside Tauri (the cover picker, real folders, a render), the French on screen, the phone app on a device (share sheet, a YouTube link shared from YouTube), two real crew accounts. 0.9.0 shipped without that pass: do it on the released build.
   - The design system artifact was re-synced from `main@d524a62`.
 - **Owner actions outstanding:**
-  - the 0.8.3 AAB has to be uploaded to Google Play by hand (the workflow only drafts internal-testing uploads);
+  - the 0.9.0 AAB (on the GitHub release) has to be uploaded to Google Play by hand (the workflow only drafts internal-testing uploads);
   - **`VITE_OPERATOR_NAME`** (and optionally `VITE_OPERATOR_ADDRESS`) and **`VITE_CONTACT_EMAIL`** in Vercel. The privacy policy falls back to "made and run by its developer, an individual", so an unset value looks fine on the page and cannot be checked from the repo. It is a GDPR obligation;
   - recheck Play's Data safety answers for the phone mini player (an embedded third-party player).
-  - **redeploy the website** before the next release: the live privacy policy does not yet say what "Send to phone" copies to the phone or that kit step assignments are shared with the crew (checked on the live page 2026-12-31; the text is on `main` in `web/src/privacyCopy.ts`);
-  - a device pass of the V2 redesign (list above) before any tag.
+  - a pass of 0.9.0 on real hardware (list above): the desktop app, the phone on a device, two crew accounts.
 
 ---
 
@@ -256,7 +255,7 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 **Phase 1c: design identity**
 - [x] A visual identity for the crew (System 02, Hivo brand)
 - [x] Applied across the app and the website
-- [x] V2 redesign from the Claude Design handoff: all ten areas (#284-#291) and four of its new features (#292-#295), on `main` 2026-12-31, not released
+- [x] V2 redesign from the Claude Design handoff: all ten areas (#284-#291) and four of its new features (#292-#295), shipped in 0.9.0 (2026-12-31)
 
 **Phase 1d: shipping**
 - [x] Signed in-app updates, website downloads
@@ -287,9 +286,8 @@ What's left of the November 2026 plan (the plan itself is in git history; parts 
 **Open question:** which distributors does the crew actually use (DistroKid, TuneCore, CD Baby, Amuse, Spinnup, Believe, Ditto, other)? Nothing starts on C3 before the list.
 
 **Left from the V2 redesign handoff (2026-12-31):**
-- **A pass on real hardware before tagging**: the desktop app inside Tauri, French on screen, the phone app on a device, two crew accounts. Everything so far was checked by tests and builds.
+- **A pass on real hardware** (0.9.0 shipped without it): the desktop app inside Tauri, French on screen, the phone app on a device, two crew accounts. Everything so far was checked by tests and builds.
 - **Drawn in the handoff, not built:** the distributor package on the Export step (it is C3, waiting on the distributor list); "Start the 8 others" on the Launch Kit hub; "Start a song" from a saved prod with no matching beat on this computer.
-- **The website** has to be redeployed for the privacy text (owner action, section 1).
 
 **Left from the December 2026 cleanup:**
 - **Three moderate advisories stay in the phone app's build tooling** (`minimatch` 10, through `@expo/fingerprint`): npm's only fix is Expo 52, a downgrade. They go when Expo moves to `minimatch` 11.0.8 or later. CI now audits `mobile/` at the same level as the desktop and the website (high and above).
