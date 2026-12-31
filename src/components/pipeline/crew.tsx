@@ -4,13 +4,16 @@ import { useCrewStore } from "../../store/useCrewStore";
 import { useAppStore } from "../../store/useAppStore";
 import { usePipelineView } from "../../store/usePipelineView";
 import { crewEdits, crewPipeline, groupCrewSongs } from "../../lib/crewBoard";
-import { crewCreditsText, crewMixdown, nameOf, pathsByShareId } from "../../lib/crewSync";
-import { songsOfMember } from "../../lib/crewStats";
+import { crewCreditsText, crewMixdown, nameOf, pathsByShareId, sortCrewReleases } from "../../lib/crewSync";
+import { localDay, songsOfMember } from "../../lib/crewStats";
+import { crewStalledWeeks, releaseOfSongs } from "../../lib/crew";
+import { CoverTile } from "../releases/shared";
+import { StatusDot } from "../../ui";
 import { formatRelative } from "../../lib/format";
 import type { CrewSongRow, PipelineConfig } from "../../types";
 import { T_PIPELINE } from "./shared";
 import { type PipelineItem, type PipelineSource } from "./source";
-import { tr } from "../../i18n";
+import { dict, plural, tr } from "../../i18n";
 import { errorText } from "../../lib/errors";
 
 // The crew's pipeline: every song the crew shares, in the crew's columns
@@ -18,6 +21,17 @@ import { errorText } from "../../lib/errors";
 // the columns; anyone moves cards.
 
 const newUuid = () => crypto.randomUUID();
+
+const T = dict(
+  {
+    saved: (when: string) => `Saved ${when}`,
+    noSave: (weeks: number) => `No save for ${weeks} week${plural(weeks, "", "s")}`,
+  },
+  {
+    saved: (when: string) => `Enregistré ${when}`,
+    noSave: (weeks: number) => `Pas d'enregistrement depuis ${weeks} semaine${plural(weeks, "", "s")}`,
+  },
+);
 
 function matches(s: CrewSongRow, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -29,6 +43,7 @@ function matches(s: CrewSongRow, query: string): boolean {
 export function useCrewSource(): PipelineSource {
   const songs = useCrewStore((s) => s.songs);
   const columns = useCrewStore((s) => s.columns);
+  const releases = useCrewStore((s) => s.releases);
   const members = useCrewStore((s) => s.members);
   const knownNames = useCrewStore((s) => s.knownNames);
   const userId = useCrewStore((s) => s.userId);
@@ -56,12 +71,16 @@ export function useCrewSource(): PipelineSource {
       saveCrewColumns(next).catch(fail);
     };
     const t = tr(T_PIPELINE);
+    const c = tr(T);
+    const onRelease = releaseOfSongs(sortCrewReleases(releases, localDay(Date.now())));
     const item = (s: CrewSongRow): PipelineItem => {
       const mine = s.owner_id === userId;
       const path = mine ? localPath.get(s.id) : undefined;
       const who = mine ? t.you : (name(s.owner_id) ?? t.crewmate);
       const mix = crewMixdown(s);
       const credits = crewCreditsText(s.credits);
+      const weeks = crewStalledWeeks(s);
+      const rel = onRelease.get(s.id);
       return {
         key: s.id,
         title: s.title,
@@ -69,40 +88,50 @@ export function useCrewSource(): PipelineSource {
         bpm: s.bpm,
         musicalKey: s.musical_key ?? "",
         tags: s.tags,
+        mark: rel ? <CoverTile album={{ title: rel.title, color: rel.color ?? "var(--color-engrave)" }} size={20} /> : undefined,
         card: (
           <>
-            <div className="mt-1 flex items-center gap-1.5 text-[11px] text-body">
-              <span className={mine ? "text-orange-200/80" : ""}>{who}</span>
-              {s.bpm != null && <span>· {Math.round(s.bpm)} BPM</span>}
-              {s.musical_key && <span>· {s.musical_key}</span>}
+            <div className="text-[12.5px] leading-[18px] text-body">
+              {[who, s.bpm != null ? `${Math.round(s.bpm)} BPM` : "", s.musical_key ?? ""].filter(Boolean).join(", ")}
             </div>
-            <div className="mt-1 flex items-center gap-2 text-[10px] text-engrave">
-              {s.last_saved_at && <span>{t.savedAgo(formatRelative(Date.parse(s.last_saved_at)))}</span>}
+            <div className="flex min-h-[18px] items-center gap-2 pr-5 text-[12.5px] leading-[18px] text-engrave">
+              {weeks !== null ? (
+                <span className="flex items-center gap-1.5 text-body">
+                  <StatusDot color="var(--color-warn)" size={7} glow={false} />
+                  {c.noSave(weeks)}
+                </span>
+              ) : (
+                s.last_saved_at && <span>{c.saved(formatRelative(Date.parse(s.last_saved_at)))}</span>
+              )}
               {s.release_date && <span>{t.out(s.release_date)}</span>}
               <span className="ml-auto flex items-center gap-1">
                 {mix !== "none" && (
                   <Disc3
-                    size={10}
+                    size={11}
                     className={mix === "stale" ? "text-warn" : undefined}
                     aria-label={mix === "fresh" ? t.mixdownFresh : mix === "stale" ? t.mixdownStale : t.hasMixdown}
                   >
                     <title>{mix === "fresh" ? t.mixdownFresh : mix === "stale" ? t.mixdownStale : t.hasMixdown}</title>
                   </Disc3>
                 )}
-                {s.kit_accepted && <CheckCircle2 size={10} className="text-emerald-300/80" aria-label={t.kitAccepted} />}
+                {s.kit_accepted && (
+                  <CheckCircle2 size={11} className="text-ok" aria-label={t.kitAccepted}>
+                    <title>{t.kitAccepted}</title>
+                  </CheckCircle2>
+                )}
               </span>
             </div>
             {s.stage_updated_by && s.stage_updated_by !== s.owner_id && (
-              <div className="mt-1 text-[10px] text-engrave">{t.movedBy(s.stage_updated_by === userId ? t.youLower : (name(s.stage_updated_by) ?? t.aCrewmate))}</div>
+              <div className="text-[11.5px] text-engrave">{t.movedBy(s.stage_updated_by === userId ? t.youLower : (name(s.stage_updated_by) ?? t.aCrewmate))}</div>
             )}
             {credits && (
-              <div className="mt-1 truncate text-[10px] text-engrave" title={credits}>
+              <div className="truncate pr-5 text-[11.5px] text-engrave" title={credits}>
                 {t.credits}: {credits}
               </div>
             )}
           </>
         ),
-        extra: <span className={mine ? "text-orange-200/80" : ""}>{who}</span>,
+        extra: <span className={mine ? "text-cream" : ""}>{who}</span>,
         open: path ? () => openDetail(path) : undefined,
       };
     };
@@ -130,5 +159,5 @@ export function useCrewSource(): PipelineSource {
         moveCrewCard(key, columnId, beforeKey).catch(fail);
       },
     } satisfies PipelineSource;
-  }, [songs, columns, members, knownNames, userId, owner, workspace, query, member, setCrewMember, error, saveCrewColumns, moveCrewCard, openDetail]);
+  }, [songs, columns, releases, members, knownNames, userId, owner, workspace, query, member, setCrewMember, error, saveCrewColumns, moveCrewCard, openDetail]);
 }

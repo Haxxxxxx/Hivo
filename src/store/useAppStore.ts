@@ -89,7 +89,7 @@ export type View =
   | "launch"
   | "calendar"
   | "settings"
-  // The crew pages (CrewViews; tabs in SectionTabs).
+  // The crew pages (CrewViews, which draws their tabs under its header).
   // Raw beats + finding similar ones (DiggerView).
   | "digger"
   // Ideas, memos and BandLab exports from the phone (InboxView).

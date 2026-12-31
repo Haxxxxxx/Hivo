@@ -5,6 +5,7 @@ import { usePipelineView, type PipelineViewKind } from "../../store/usePipelineV
 import { cardMoves, columnColor, columnTint, COLUMN_COLORS, dropTakesSong, stageColor, stageLabel, STAGE_ORDER, NAME_MAX } from "../../lib/pipeline";
 import type { PipelineColumn, SongStatus } from "../../types";
 import { ConfirmButton, StatusDot } from "../ui";
+import { btnSm } from "../../ui";
 import { mixdownStates } from "../../ui/music";
 import { dict, plural, tr } from "../../i18n";
 
@@ -666,13 +667,22 @@ export function ColumnHeader({
 
 // ---- Add a column ----
 
-export function AddColumn({ compact = false }: { compact?: boolean }) {
+/** `plain`: a small button in a strip above the views (the crew page); the
+ * form drops under it instead of taking its place. */
+export function AddColumn({ compact = false, plain = false }: { compact?: boolean; plain?: boolean }) {
   const source = useSource();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [stage, setStage] = useState<SongStatus | null>("production");
   if (!source.editable || source.query) return null;
   const t = tr(T_PIPELINE);
+  if (!open && plain) {
+    return (
+      <button onClick={() => setOpen(true)} className={`${btnSm} gap-1.5`}>
+        <Plus size={13} aria-hidden /> {t.addColumn}
+      </button>
+    );
+  }
   if (!open) {
     return (
       <button
@@ -689,13 +699,13 @@ export function AddColumn({ compact = false }: { compact?: boolean }) {
     setName("");
     setOpen(false);
   };
-  return (
+  const form = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
-      className={`flex h-fit flex-col gap-2 rounded-lg border border-rule bg-panel p-3 ${compact ? "max-w-sm" : "min-w-[190px]"}`}
+      className={`flex h-fit flex-col gap-2 rounded-lg border border-rule bg-panel p-3 ${plain ? "absolute right-0 top-full z-30 mt-1 w-64 border-rule-strong shadow-lg" : compact ? "max-w-sm" : "min-w-[190px]"}`}
     >
       <input
         autoFocus
@@ -730,6 +740,15 @@ export function AddColumn({ compact = false }: { compact?: boolean }) {
         </button>
       </div>
     </form>
+  );
+  if (!plain) return form;
+  return (
+    <span className="relative">
+      <button onClick={() => setOpen(false)} aria-expanded className={`${btnSm} gap-1.5`}>
+        <Plus size={13} aria-hidden /> {t.addColumn}
+      </button>
+      {form}
+    </span>
   );
 }
 

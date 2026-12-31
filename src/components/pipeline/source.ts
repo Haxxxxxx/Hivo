@@ -35,6 +35,9 @@ export interface PipelineItem {
   crewMoved?: SongStatus | null;
   /** The card's own colour, if the user gave it one. */
   color?: string;
+  /** A small mark at the right of the card's title (the crew board: the
+   * shared release the song is on). */
+  mark?: ReactNode;
   /** The board card's body (under the title). */
   card: ReactNode;
   /** The list row's last cell (mixdown badge, who). */

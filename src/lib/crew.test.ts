@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CrewMemberRow, CrewSongRow, Person, ProjectInfo, Workspace } from "../types";
-import { crewActivity, stalledSongs } from "./crew";
+import type { CrewMemberRow, CrewReleaseRow, CrewSongRow, Person, ProjectInfo, Workspace } from "../types";
+import { crewActivity, crewStalledWeeks, releaseOfSongs, stalledSongs } from "./crew";
 import { crewStats, songsOfMember } from "./crewStats";
 import { lastSaveMs } from "./songs";
 
@@ -131,5 +131,24 @@ describe("who's on what (no ranking, no activity times)", () => {
     const out = crewActivity(people, songs, workspace);
     expect(out.map((m) => m.person.name)).toEqual(["Abe", "Zed"]);
     expect(out[0]).not.toHaveProperty("lastSessionMs");
+  });
+});
+
+describe("crew cards: stalled line and release tile", () => {
+  const saved = (daysAgo: number) => new Date(NOW - daysAgo * DAY).toISOString();
+  it("counts whole weeks once a song still being made has gone 21 days without a save", () => {
+    expect(crewStalledWeeks({ stage: "creation", last_saved_at: saved(20) }, NOW)).toBeNull();
+    expect(crewStalledWeeks({ stage: "creation", last_saved_at: saved(21) }, NOW)).toBe(3);
+    expect(crewStalledWeeks({ stage: null, last_saved_at: saved(36) }, NOW)).toBe(5);
+  });
+  it("never calls a finished song or one with no known save stalled", () => {
+    expect(crewStalledWeeks({ stage: "prep", last_saved_at: saved(90) }, NOW)).toBeNull();
+    expect(crewStalledWeeks({ stage: "production", last_saved_at: null }, NOW)).toBeNull();
+    expect(crewStalledWeeks({ stage: "production", last_saved_at: "not a date" }, NOW)).toBeNull();
+  });
+  it("gives each song the first shared release it is on", () => {
+    const rel = (id: string, song_ids: string[]) => ({ id, song_ids }) as CrewReleaseRow;
+    const map = releaseOfSongs([rel("r1", ["a", "b"]), rel("r2", ["b", "c"])]);
+    expect([map.get("a")?.id, map.get("b")?.id, map.get("c")?.id, map.get("d")]).toEqual(["r1", "r1", "r2", undefined]);
   });
 });

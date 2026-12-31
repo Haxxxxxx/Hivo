@@ -103,7 +103,7 @@ export function PipelineList() {
             </section>
           );
         })}
-        <AddColumn compact />
+        {scope !== "crew" && <AddColumn compact />}
       </div>
     </div>
   );
