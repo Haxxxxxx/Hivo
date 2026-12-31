@@ -13,7 +13,8 @@ import { aiDisclosure } from "../lib/ai";
 import { converterTemplateFor } from "../lib/converters";
 import type { CaptionLang, PluginFolder, RenderFormat, SpotifyStatus, YoutubeStatus } from "../types";
 import { dict, tr } from "../i18n";
-import { ConfirmButton, StatusDot, btn, btnPrimary, input } from "../ui";
+import { Checkbox, ConfirmButton, PageHeader, StatusDot, btn, btnPrimary, btnSm, input } from "../ui";
+import { SETTINGS_PAGES, settingsPageOf, type SettingsPageId } from "../lib/settingsPages";
 import { errorText, errorTextOr } from "../lib/errors";
 
 // A stable empty list: a fresh [] in a store selector re-renders forever.
@@ -24,6 +25,51 @@ const NO_FOLDERS: string[] = [];
 // Settings did it on a single click of an unlabelled bin icon — the same
 // action, two different safety standards, one click apart.
 const C = dict({ unlink: "Unlink it" }, { unlink: "D\u00e9lier" });
+
+/** The six pages: their name in the list, what the list says under it, and
+ * the line under the page's title. */
+const P = dict(
+  {
+    general: "General",
+    generalSub: "Language, updates",
+    generalIntro: "Language and app updates. Changes here apply at once.",
+    folders: "Folders",
+    foldersSub: "Projects, samples, plugins, beats",
+    foldersIntro: "Where Hivo looks on this computer. Nothing is added until you add it.",
+    integrations: "Integrations",
+    integrationsSub: "AI drafts, shorts, cover art, search",
+    integrationsIntro: "All optional and free. Hivo works without them, and keys never leave this computer.",
+    phone: "Phone",
+    phoneSub: "Pairing and sync",
+    phoneIntro: "Your phone talks to this computer over your Wi-Fi. Nothing goes through a server.",
+    crew: "Crew",
+    crewSub: "Sign-in and sharing",
+    crewIntro: "Share a board with your crew. Only song details are shared, never audio or files.",
+    exportPage: "Export",
+    exportSub: "FL Studio, format, test render",
+    exportIntro: "Rendering mixdowns from FL Studio.",
+  },
+  {
+    general: "Général",
+    generalSub: "Langue, mises à jour",
+    generalIntro: "Langue et mises à jour de l'appli. Les changements s'appliquent tout de suite.",
+    folders: "Dossiers",
+    foldersSub: "Projets, samples, plugins, beats",
+    foldersIntro: "Où Hivo regarde sur cet ordinateur. Rien n'est ajouté tant que tu ne l'ajoutes pas.",
+    integrations: "Intégrations",
+    integrationsSub: "Brouillons IA, shorts, cover, recherche",
+    integrationsIntro: "Tout est optionnel et gratuit. Hivo marche sans, et les clés ne quittent jamais cet ordinateur.",
+    phone: "Téléphone",
+    phoneSub: "Appairage et synchro",
+    phoneIntro: "Ton téléphone parle à cet ordinateur par ton Wi-Fi. Rien ne passe par un serveur.",
+    crew: "Crew",
+    crewSub: "Connexion et partage",
+    crewIntro: "Partage un tableau avec ton crew. Seules les infos des sons sont partagées, jamais l'audio ni les fichiers.",
+    exportPage: "Export",
+    exportSub: "FL Studio, format, rendu de test",
+    exportIntro: "Le rendu des mixdowns depuis FL Studio.",
+  },
+);
 
 const T = dict(
   {
@@ -235,15 +281,24 @@ export function SettingsView() {
     { status: "idle" } | { status: "running" } | { status: "done"; path: string } | { status: "error"; message: string }
   >({ status: "idle" });
   const t = tr(T);
+  const p = tr(P);
 
-  // Sent here for one section (setView("settings", id)): scroll to it once.
+  // Which page is open: this screen's own business, never saved.
+  const [page, setPage] = useState<SettingsPageId>(() => settingsPageOf(section));
+
+  // Sent here for one block (setView("settings", id)): open its page, then
+  // scroll to it once it is on screen.
   useEffect(() => {
     if (!section) return;
-    const el = document.getElementById(section);
-    if (el) {
+    const target = section;
+    setPage(settingsPageOf(target));
+    // Not cancelled on cleanup: clearing the section re-runs this effect.
+    window.setTimeout(() => {
+      const el = document.getElementById(target);
+      if (!el) return;
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
       el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
-    }
+    }, 60);
     clearSettingsSection();
   }, [section, clearSettingsSection]);
 
@@ -314,223 +369,260 @@ export function SettingsView() {
     }
   }
 
+  const pageName: Record<SettingsPageId, string> = { general: p.general, folders: p.folders, integrations: p.integrations, phone: p.phone, crew: p.crew, export: p.exportPage };
+  const pageSub: Record<SettingsPageId, string> = { general: p.generalSub, folders: p.foldersSub, integrations: p.integrationsSub, phone: p.phoneSub, crew: p.crewSub, export: p.exportSub };
+  const pageIntro: Record<SettingsPageId, string> = { general: p.generalIntro, folders: p.foldersIntro, integrations: p.integrationsIntro, phone: p.phoneIntro, crew: p.crewIntro, export: p.exportIntro };
+
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* The other ten views all carry this exact header. Settings, the
-          Dashboard and the Library were the three without one, so the title
-          bar appeared and vanished as you moved down the sidebar. */}
-      <div className="border-b border-rule px-6 py-3">
-        <h1 className="font-display text-3xl uppercase leading-none tracking-tight text-cream">{t.title}</h1>
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-8">
-      <div className="mx-auto flex max-w-2xl flex-col gap-8">
-        {/* Both languages on purpose: findable whichever one is showing. */}
-        <section className="flex items-center justify-between gap-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto pb-8 pl-6 pr-12 pt-8">
+      <PageHeader title={t.title} />
+      <div className="grid shrink-0 grid-cols-[240px_minmax(0,1fr)] items-start gap-x-8">
+        <nav aria-label={t.title} className="sticky top-0 flex flex-col gap-0.5">
+          {SETTINGS_PAGES.map((id) => (
+            <button
+              key={id}
+              onClick={() => setPage(id)}
+              aria-current={id === page ? "page" : undefined}
+              className={`flex flex-col rounded px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-cream ${id === page ? "bg-raised" : "hover:bg-row-hover"}`}
+            >
+              <span className={`text-sm font-semibold ${id === page ? "text-cream" : "text-body"}`}>{pageName[id]}</span>
+              <span className="text-[13px] leading-[18px] text-engrave">{pageSub[id]}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="flex min-w-0 max-w-[760px] flex-col gap-4">
           <div>
-            <h2 className="text-sm font-semibold text-cream">Language · Langue</h2>
-            <p className="mt-0.5 text-xs text-engrave">The whole app, in English or French · Toute l'appli, en français ou en anglais</p>
+            <h2 className="font-display text-[26px] font-semibold uppercase leading-[30px] tracking-[0.01em] text-cream">{pageName[page]}</h2>
+            <p className="mt-1 text-sm text-body">{pageIntro[page]}</p>
           </div>
-          <select
-            value={settings.uiLanguage ?? "system"}
-            onChange={(e) => updateSettings({ uiLanguage: e.target.value as "system" | "fr" | "en" })}
-            aria-label="Language · Langue"
-            className={`${input} !w-auto`}
-          >
-            <option value="system">System · Système</option>
-            <option value="fr">Français</option>
-            <option value="en">English</option>
-          </select>
-        </section>
 
-        <UpdatesSection />
-
-        <section className="flex items-center justify-between rounded-lg border border-rule bg-panel px-4 py-3">
-          <div>
-            <h2 className="text-sm font-semibold text-cream">{t.sampleData}</h2>
-            <p className="mt-0.5 text-xs text-engrave">{t.sampleDataHint}</p>
-          </div>
-          <button
-            onClick={demoMode ? exitDemoMode : loadDemoData}
-            className={`shrink-0 rounded-md px-3 py-2 text-sm font-medium ${
-              demoMode
-                ? "border border-rule-strong text-body hover:bg-raised"
-                : "bg-orange-500 text-chassis hover:bg-orange-400"
-            }`}
-          >
-            {demoMode ? t.exitSample : t.loadSample}
-          </button>
-        </section>
-
-        <section id="folders">
-          <h2 className="text-sm font-semibold text-cream">{t.projectFolders}</h2>
-          <p className="mt-1 text-xs text-engrave">{t.projectFoldersHint}</p>
-          <div className="mt-3 flex flex-col gap-2">
-            {settings.watchedFolders.map((folder) => (
-              <div
-                key={folder}
-                className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body"
-              >
-                <FolderName folder={folder} unreachable={unreachable.has(folder)} />
-                <ConfirmButton
-                  label={
-                    <>
-                      <Trash2 size={14} />
-                      <span className="sr-only">{t.removeFolder(folder)}</span>
-                    </>
-                  }
-                  confirmLabel={tr(C).unlink}
-                  onConfirm={() => void handleRemoveFolder(folder)}
-                  className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-missing"
-                />
+          {page === "general" && (
+            <div className={CARDS}>
+              {/* Both languages on purpose: findable whichever one is showing. */}
+            <section className="flex items-center justify-between gap-4">
+              <div>
+                <h3 className="font-semibold text-cream">Language · Langue</h3>
+                <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">The whole app, in English or French · Toute l'appli, en français ou en anglais</p>
               </div>
-            ))}
-            <button
-              onClick={handleAddFolder}
-              className="flex items-center justify-center gap-2 rounded-md border border-dashed border-rule-strong py-2.5 text-sm text-engrave hover:border-orange-400/40 hover:text-orange-300"
-            >
-              <FolderPlus size={15} />
-              {t.addFolder}
-            </button>
-          </div>
-          {folderError && <div className="mt-2 text-xs text-missing">{folderError}</div>}
-          {needsRestart.length > 0 && (
-            <div className="mt-2 text-xs text-missing">
-              {t.needsRestart}
-              <ul className="mt-1 list-disc pl-4">
-                {needsRestart.map((f) => (
-                  <li key={f}>{f}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        <SampleFoldersSection />
-
-        <PluginFoldersSection />
-
-        <BeatFoldersSection />
-
-        <section>
-          <h2 className="text-sm font-semibold text-cream">{t.detectTitle}</h2>
-          <p className="mt-1 text-xs text-engrave">{t.detectHint}</p>
-          <div className="mt-3">
-            <DetectedFolders />
-          </div>
-        </section>
-
-        <div id="crew">
-          <CrewPanel />
-        </div>
-
-        <AiSettings />
-
-        <ShortsSettings />
-
-        <CoverSettings />
-
-        <YoutubeSettings />
-        <SpotifySettings />
-
-        <DiggerSettings />
-
-        <PhoneSyncSettings />
-
-        <section id="fl">
-          <h2 className="text-sm font-semibold text-cream">{t.flExe}</h2>
-          <p className="mt-1 text-xs text-engrave">{t.flExeHint}</p>
-          <div className="mt-3 flex items-center gap-2">
-            <input
-              readOnly
-              value={settings.flStudioPath ?? ""}
-              placeholder={t.notSet}
-              className="flex-1 truncate rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body placeholder:text-engrave"
-            />
-            <button
-              onClick={handleDetect}
-              disabled={detecting}
-              className="flex items-center gap-1.5 rounded-md border border-rule px-3 py-2 text-sm text-body hover:bg-raised"
-            >
-              <Wand2 size={14} />
-              {detecting ? t.detecting : t.autoDetect}
-            </button>
-            <button
-              onClick={handleBrowseExecutable}
-              className="flex items-center gap-1.5 rounded-md border border-rule px-3 py-2 text-sm text-body hover:bg-raised"
-            >
-              <FileSearch size={14} />
-              {t.browse}
-            </button>
-          </div>
-          {flError && <div className="mt-2 text-xs text-missing">{flError}</div>}
-        </section>
-
-        <section id="export">
-          <h2 className="text-sm font-semibold text-cream">{t.export}</h2>
-          <p className="mt-1 text-xs text-engrave">{t.exportHint}</p>
-          <div className="mt-3 flex items-center gap-2">
-            <input
-              readOnly
-              value={settings.outputFolder ?? ""}
-              placeholder={t.notSet}
-              className="flex-1 truncate rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body placeholder:text-engrave"
-            />
-            <button
-              onClick={handleBrowseOutput}
-              className="flex items-center gap-1.5 rounded-md border border-rule px-3 py-2 text-sm text-body hover:bg-raised"
-            >
-              <FileSearch size={14} />
-              {t.browse}
-            </button>
-          </div>
-          {settings.outputFolder && unreachable.has(settings.outputFolder) && (
-            <div className="mt-2 flex items-center gap-1.5 text-xs text-warn">
-              <StatusDot color="var(--color-warn)" size={6} />
-              {t.notConnected}
-            </div>
-          )}
-          {exportError && <div className="mt-2 text-xs text-missing">{exportError}</div>}
-
-          <div className="mt-3 flex gap-2">
-            {FORMATS.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => updateSettings({ renderFormat: f.id })}
-                className={`rounded-md border px-3 py-1.5 text-sm ${
-                  settings.renderFormat === f.id
-                    ? "border-orange-400/50 bg-orange-500/15 text-orange-300"
-                    : "border-rule text-body hover:bg-raised"
-                }`}
+              <select
+                value={settings.uiLanguage ?? "system"}
+                onChange={(e) => updateSettings({ uiLanguage: e.target.value as "system" | "fr" | "en" })}
+                aria-label="Language · Langue"
+                className={`${input} !w-auto`}
               >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        </section>
+                <option value="system">System · Système</option>
+                <option value="fr">Français</option>
+                <option value="en">English</option>
+              </select>
+            </section>
 
-        <section className="rounded-lg border border-rule bg-panel p-4">
-          <h2 className="text-sm font-semibold text-cream">{t.testRender}</h2>
-          <p className="mt-1 text-xs text-engrave">{t.testRenderHint}</p>
-          {IS_MAC && <p className="mt-1 text-xs text-amber-300/80">{t.macOnly}</p>}
-          <button
-            onClick={handleTestRender}
-            disabled={testState.status === "running" || demoMode}
-            className="mt-3 flex items-center gap-1.5 rounded-md bg-rule px-3 py-2 text-sm text-cream hover:bg-rule-strong disabled:opacity-50"
-          >
-            <PlayCircle size={15} />
-            {testState.status === "running" ? t.rendering : t.renderRecent}
-          </button>
-          {demoMode && <div className="mt-2 text-xs text-engrave">{t.demoDisabled}</div>}
-          {testState.status === "done" && <div className="mt-2 text-xs text-emerald-400">{t.success(testState.path)}</div>}
-          {testState.status === "error" && (
-            <div className="mt-2 text-xs text-red-300">{testState.message}</div>
+              <UpdatesSection />
+
+            <section id="sample-data" className="flex items-center justify-between gap-4">
+              <div>
+                <h3 className="font-semibold text-cream">{t.sampleData}</h3>
+                <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.sampleDataHint}</p>
+              </div>
+              <button
+                onClick={demoMode ? exitDemoMode : loadDemoData}
+                className={`shrink-0 ${btn}`}
+              >
+                {demoMode ? t.exitSample : t.loadSample}
+              </button>
+            </section>
+            </div>
           )}
-        </section>
-      </div>
+
+          {page === "folders" && (
+            <div className={CARDS}>
+            <section id="folders">
+              <h3 className="font-semibold text-cream">{t.projectFolders}</h3>
+              <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.projectFoldersHint}</p>
+              <div className="mt-3 flex flex-col gap-2">
+                {settings.watchedFolders.map((folder) => (
+                  <div
+                    key={folder}
+                    className="flex items-center justify-between gap-2 rounded border border-rule bg-raised px-3 py-2 text-sm text-body"
+                  >
+                    <FolderName folder={folder} unreachable={unreachable.has(folder)} />
+                    <ConfirmButton
+                      label={
+                        <>
+                          <Trash2 size={14} />
+                          <span className="sr-only">{t.removeFolder(folder)}</span>
+                        </>
+                      }
+                      confirmLabel={tr(C).unlink}
+                      onConfirm={() => void handleRemoveFolder(folder)}
+                      className="shrink-0 rounded p-1 text-engrave hover:bg-rule hover:text-missing"
+                    />
+                  </div>
+                ))}
+                <button
+                  onClick={handleAddFolder}
+                  className={`${btnSm} self-start`}
+                >
+                  <FolderPlus size={15} />
+                  {t.addFolder}
+                </button>
+              </div>
+              {folderError && <div className="mt-2 text-xs text-missing">{folderError}</div>}
+              {needsRestart.length > 0 && (
+                <div className="mt-2 text-xs text-missing">
+                  {t.needsRestart}
+                  <ul className="mt-1 list-disc pl-4">
+                    {needsRestart.map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+
+              <SampleFoldersSection />
+
+              <PluginFoldersSection />
+
+              <BeatFoldersSection />
+
+            <section id="detect">
+              <h3 className="font-semibold text-cream">{t.detectTitle}</h3>
+              <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.detectHint}</p>
+              <div className="mt-3">
+                <DetectedFolders />
+              </div>
+            </section>
+            </div>
+          )}
+
+          {page === "integrations" && (
+            <div className={CARDS}>
+              <AiSettings />
+
+              <ShortsSettings />
+
+              <CoverSettings />
+
+              <YoutubeSettings />
+
+              <SpotifySettings />
+
+              <DiggerSettings />
+            </div>
+          )}
+
+          {page === "phone" && (
+            <div className={CARDS}>
+              <PhoneSyncSettings />
+            </div>
+          )}
+
+          {page === "crew" && (
+            <div id="crew" className={CARDS}>
+              <CrewPanel />
+            </div>
+          )}
+
+          {page === "export" && (
+            <div className={CARDS}>
+            <section id="fl">
+              <h3 className="font-semibold text-cream">{t.flExe}</h3>
+              <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.flExeHint}</p>
+              <div className="mt-3 flex items-center gap-2">
+                <input
+                  readOnly
+                  value={settings.flStudioPath ?? ""}
+                  placeholder={t.notSet}
+                  className={`${input} h-10 min-w-0 flex-1 truncate !py-0`}
+                />
+                <button
+                  onClick={handleDetect}
+                  disabled={detecting}
+                  className={btn}
+                >
+                  <Wand2 size={14} />
+                  {detecting ? t.detecting : t.autoDetect}
+                </button>
+                <button
+                  onClick={handleBrowseExecutable}
+                  className={btn}
+                >
+                  <FileSearch size={14} />
+                  {t.browse}
+                </button>
+              </div>
+              {flError && <div className="mt-2 text-xs text-missing">{flError}</div>}
+            </section>
+
+            <section id="export">
+              <h3 className="font-semibold text-cream">{t.export}</h3>
+              <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.exportHint}</p>
+              <div className="mt-3 flex items-center gap-2">
+                <input
+                  readOnly
+                  value={settings.outputFolder ?? ""}
+                  placeholder={t.notSet}
+                  className={`${input} h-10 min-w-0 flex-1 truncate !py-0`}
+                />
+                <button
+                  onClick={handleBrowseOutput}
+                  className={btn}
+                >
+                  <FileSearch size={14} />
+                  {t.browse}
+                </button>
+              </div>
+              {settings.outputFolder && unreachable.has(settings.outputFolder) && (
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-warn">
+                  <StatusDot color="var(--color-warn)" size={6} />
+                  {t.notConnected}
+                </div>
+              )}
+              {exportError && <div className="mt-2 text-xs text-missing">{exportError}</div>}
+
+              <div className="mt-3 inline-flex gap-0.5 rounded bg-well p-0.5 shadow-well" role="group" aria-label={t.export}>
+                {FORMATS.map((f) => (
+                  <button
+                    key={f.id}
+                    onClick={() => updateSettings({ renderFormat: f.id })}
+                    aria-pressed={settings.renderFormat === f.id}
+                    className={`rounded-[3px] px-3.5 py-1.5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream ${settings.renderFormat === f.id ? "bg-cream text-chassis" : "text-body hover:text-cream"}`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section id="test-render">
+              <h3 className="font-semibold text-cream">{t.testRender}</h3>
+              <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.testRenderHint}</p>
+              {IS_MAC && <p className="mt-2 flex items-start gap-2 text-xs leading-[18px] text-body"><span className="mt-1.5 shrink-0"><StatusDot color="var(--color-warn)" size={6} glow={false} /></span>{t.macOnly}</p>}
+              <button
+                onClick={handleTestRender}
+                disabled={testState.status === "running" || demoMode}
+                className={`mt-3 ${btn}`}
+              >
+                <PlayCircle size={15} />
+                {testState.status === "running" ? t.rendering : t.renderRecent}
+              </button>
+              {demoMode && <div className="mt-2 text-xs text-engrave">{t.demoDisabled}</div>}
+              {testState.status === "done" && <div className="mt-2 text-xs text-ok">{t.success(testState.path)}</div>}
+              {testState.status === "error" && (
+                <div className="mt-2 text-xs text-red-300">{testState.message}</div>
+              )}
+            </section>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
 }
+
+/** Each setting of a page is a plate. */
+const CARDS = "flex flex-col gap-3 [&>section]:rounded [&>section]:border [&>section]:border-rule [&>section]:bg-panel [&>section]:px-5 [&>section]:py-4 [&>section]:shadow-plate";
 
 /** ffmpeg for the Launch Kit's 9:16 shorts: found automatically, or set here. */
 function ShortsSettings() {
@@ -561,13 +653,13 @@ function ShortsSettings() {
 
   return (
     <section id="ffmpeg">
-      <h2 className="text-sm font-semibold text-cream">Shorts (ffmpeg)</h2>
-      <p className="mt-1 text-xs text-engrave">
+      <h3 className="font-semibold text-cream">Shorts (ffmpeg)</h3>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">
         {t.shortsIntro}{" "}
         <code className="rounded bg-rule px-1">brew install ffmpeg</code> (Mac) {t.or}{" "}
         <code className="rounded bg-rule px-1">winget install Gyan.FFmpeg</code> (Windows).
       </p>
-      <div className={`mt-3 text-xs ${status?.encoder ? "text-emerald-300" : "text-engrave"}`}>
+      <div className={`mt-3 text-xs ${status?.encoder ? "text-ok" : "text-engrave"}`}>
         {!status
           ? t.lookingFfmpeg
           : status.encoder
@@ -669,15 +761,15 @@ function AiSettings() {
 
   return (
     <section id="ai">
-      <h2 className="text-sm font-semibold text-cream">{t.aiTitle}</h2>
-      <p className="mt-1 text-xs text-engrave">
+      <h3 className="font-semibold text-cream">{t.aiTitle}</h3>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">
         {t.aiIntro}{" "}
-        <button onClick={() => api.openExternal("https://aistudio.google.com/apikey")} className="text-orange-300 underline">
+        <button onClick={() => api.openExternal("https://aistudio.google.com/apikey")} className="text-cream underline underline-offset-2 hover:text-body">
           aistudio.google.com/apikey
         </button>
         {t.aiIntroEnd}
       </p>
-      <div className={`mt-3 text-xs ${aiStatus?.configured ? "text-emerald-300" : "text-engrave"}`}>{status}</div>
+      <div className={`mt-3 text-xs ${aiStatus?.configured ? "text-ok" : "text-engrave"}`}>{status}</div>
       <div className="mt-2 flex items-center gap-2">
         <input
           type="password"
@@ -697,7 +789,7 @@ function AiSettings() {
           </button>
         )}
       </div>
-      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-emerald-300" : "text-red-300"}`}>{message.text}</div>}
+      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-ok" : "text-red-300"}`}>{message.text}</div>}
       <div className="mt-3 grid grid-cols-2 gap-3">
         <label className="text-xs text-engrave">
           {t.model}
@@ -720,18 +812,12 @@ function AiSettings() {
           </select>
         </label>
       </div>
-      <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-body">
-        <input
-          type="checkbox"
-          checked={!!settings.aiIncludeNotes}
-          onChange={(e) => updateSettings({ aiIncludeNotes: e.target.checked })}
-          className="mt-0.5 accent-orange-500"
-        />
-        <span>
+      <div className="mt-3 text-[13px] text-body">
+        <Checkbox checked={!!settings.aiIncludeNotes} onChange={(on) => updateSettings({ aiIncludeNotes: on })}>
           {t.includeNotes}
-          <span className="block text-[11px] text-engrave">{t.includeNotesHint}</span>
-        </span>
-      </label>
+        </Checkbox>
+        <p className="mt-0.5 pl-[26px] text-xs text-engrave">{t.includeNotesHint}</p>
+      </div>
       <p className="mt-2 text-[11px] leading-relaxed text-engrave">
         {t.keyStays}{" "}
         {aiDisclosure(!!settings.aiIncludeNotes)}
@@ -771,10 +857,10 @@ function CoverSettings() {
   // dashboard's own (English) labels.
   return (
     <section id="cover">
-      <h2 className="text-sm font-semibold text-cream">{t.coverTitle}</h2>
+      <h3 className="font-semibold text-cream">{t.coverTitle}</h3>
       <p className="mt-1 text-xs leading-relaxed text-engrave">
         {t.coverIntro}{" "}
-        <button onClick={() => api.openExternal(CF_WORKERS_AI_URL)} className="text-orange-300 underline">
+        <button onClick={() => api.openExternal(CF_WORKERS_AI_URL)} className="text-cream underline underline-offset-2 hover:text-body">
           {t.coverLink}
         </button>
         {t.coverPick} <span className="text-body">Use REST API</span>
@@ -782,7 +868,7 @@ function CoverSettings() {
         {t.coverThen} <span className="text-body">Create a Workers AI API Token</span>
         {t.coverTokenNote}
       </p>
-      <div className={`mt-3 text-xs ${coverStatus?.configured ? "text-emerald-300" : "text-engrave"}`}>{status}</div>
+      <div className={`mt-3 text-xs ${coverStatus?.configured ? "text-ok" : "text-engrave"}`}>{status}</div>
       <div className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
         <input
           value={accountId}
@@ -807,7 +893,7 @@ function CoverSettings() {
           <button
             onClick={() => save(false)}
             disabled={!accountId.trim() || !token.trim()}
-            className={btnPrimary}
+            className={btn}
           >
             {t.save}
           </button>
@@ -818,7 +904,7 @@ function CoverSettings() {
           )}
         </div>
       </div>
-      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-emerald-300" : "text-red-300"}`}>{message.text}</div>}
+      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-ok" : "text-red-300"}`}>{message.text}</div>}
       <p className="mt-2 text-[11px] leading-relaxed text-engrave">{t.coverPrivacy}</p>
     </section>
   );
@@ -900,15 +986,15 @@ function YoutubeSettings() {
 
   return (
     <section id="youtube">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
       <p className="mt-1 text-xs leading-relaxed text-engrave">
         {t.intro}{" "}
-        <button onClick={() => api.openExternal(YT_CONSOLE_URL)} className="text-orange-300 underline">
+        <button onClick={() => api.openExternal(YT_CONSOLE_URL)} className="text-cream underline underline-offset-2 hover:text-body">
           {t.link}
         </button>
         {t.steps}
       </p>
-      <div className={`mt-3 text-xs ${status?.configured ? "text-emerald-300" : "text-engrave"}`}>{line}</div>
+      <div className={`mt-3 text-xs ${status?.configured ? "text-ok" : "text-engrave"}`}>{line}</div>
       <div className="mt-2 flex items-center gap-2">
         <input
           type="password"
@@ -920,7 +1006,7 @@ function YoutubeSettings() {
           spellCheck={false}
           className={input}
         />
-        <button onClick={() => save(key)} disabled={!key.trim()} className={btnPrimary}>
+        <button onClick={() => save(key)} disabled={!key.trim()} className={btn}>
           {t.save}
         </button>
         {status?.source === "settings" && (
@@ -929,7 +1015,7 @@ function YoutubeSettings() {
           </button>
         )}
       </div>
-      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-emerald-300" : "text-red-300"}`}>{message.text}</div>}
+      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-ok" : "text-red-300"}`}>{message.text}</div>}
       <p className="mt-2 text-[11px] leading-relaxed text-engrave">{t.privacy}</p>
     </section>
   );
@@ -1011,15 +1097,15 @@ function SpotifySettings() {
 
   return (
     <section id="spotify">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
       <p className="mt-1 text-xs leading-relaxed text-engrave">
         {t.intro}{" "}
-        <button onClick={() => api.openExternal(SPOTIFY_DASHBOARD_URL)} className="text-orange-300 underline">
+        <button onClick={() => api.openExternal(SPOTIFY_DASHBOARD_URL)} className="text-cream underline underline-offset-2 hover:text-body">
           {t.link}
         </button>
         {t.steps}
       </p>
-      <div className={`mt-3 text-xs ${status?.configured ? "text-emerald-300" : "text-engrave"}`}>{line}</div>
+      <div className={`mt-3 text-xs ${status?.configured ? "text-ok" : "text-engrave"}`}>{line}</div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <input
           type="password"
@@ -1041,7 +1127,7 @@ function SpotifySettings() {
           spellCheck={false}
           className={`${input} min-w-[200px] flex-1`}
         />
-        <button onClick={() => save(false)} disabled={!clientId.trim() || !secret.trim()} className={btnPrimary}>
+        <button onClick={() => save(false)} disabled={!clientId.trim() || !secret.trim()} className={btn}>
           {t.save}
         </button>
         {status?.source === "settings" && (
@@ -1050,7 +1136,7 @@ function SpotifySettings() {
           </button>
         )}
       </div>
-      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-emerald-300" : "text-red-300"}`}>{message.text}</div>}
+      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-ok" : "text-red-300"}`}>{message.text}</div>}
       <p className="mt-2 text-[11px] leading-relaxed text-engrave">{t.privacy}</p>
     </section>
   );
@@ -1131,7 +1217,7 @@ function DiggerSettings() {
 
   return (
     <section id="digger">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
       <label className="mt-3 block text-xs text-body" htmlFor="converter-link">
         {t.converter}
       </label>
@@ -1154,7 +1240,7 @@ function DiggerSettings() {
           spellCheck={false}
           className={input}
         />
-        <button type="submit" disabled={value.trim() === saved} className={btnPrimary}>
+        <button type="submit" disabled={value.trim() === saved} className={btn}>
           {t.save}
         </button>
         {saved && (
@@ -1163,7 +1249,7 @@ function DiggerSettings() {
           </button>
         )}
       </form>
-      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-emerald-300" : "text-red-300"}`}>{message.text}</div>}
+      {message && <div className={`mt-2 text-xs ${message.kind === "ok" ? "text-ok" : "text-red-300"}`}>{message.text}</div>}
       <p className="mt-2 text-[11px] leading-relaxed text-engrave">{t.disclosure}</p>
     </section>
   );
@@ -1200,11 +1286,11 @@ function BeatFoldersSection() {
 
   return (
     <section id="beats">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
-      <p className="mt-1 text-xs text-engrave">{t.hint}</p>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.hint}</p>
       <div className="mt-3 flex flex-col gap-2">
         {folders.map((folder) => (
-          <div key={folder} className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body">
+          <div key={folder} className="flex items-center justify-between gap-2 rounded border border-rule bg-raised px-3 py-2 text-sm text-body">
             <FolderName folder={folder} unreachable={unreachable.has(folder)} />
             <ConfirmButton
               label={
@@ -1221,7 +1307,7 @@ function BeatFoldersSection() {
         ))}
         <button
           onClick={() => run(add())}
-          className="flex items-center justify-center gap-2 rounded-md border border-dashed border-rule-strong py-2.5 text-sm text-engrave hover:border-orange-400/40 hover:text-orange-300"
+          className={`${btnSm} self-start`}
         >
           <FolderPlus size={15} />
           {t.add}
@@ -1282,13 +1368,13 @@ function PluginFoldersSection() {
 
   return (
     <section id="plugins">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
-      <p className="mt-1 text-xs text-engrave">{t.hint}</p>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.hint}</p>
       <div className="mt-3 flex flex-col gap-2">
         {(rows ?? []).map((row) => (
           <div
             key={row.path}
-            className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body"
+            className="flex items-center justify-between gap-2 rounded border border-rule bg-raised px-3 py-2 text-sm text-body"
           >
             <span className="min-w-0 flex-1 truncate" title={row.path}>
               {row.path}
@@ -1314,7 +1400,7 @@ function PluginFoldersSection() {
         ))}
         <button
           onClick={() => run(add())}
-          className="flex items-center justify-center gap-2 rounded-md border border-dashed border-rule-strong py-2.5 text-sm text-engrave hover:border-orange-400/40 hover:text-orange-300"
+          className={`${btnSm} self-start`}
         >
           <FolderPlus size={15} />
           {t.add}
@@ -1357,11 +1443,11 @@ function SampleFoldersSection() {
 
   return (
     <section id="samples">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
-      <p className="mt-1 text-xs text-engrave">{t.hint}</p>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.hint}</p>
       <div className="mt-3 flex flex-col gap-2">
         {folders.map((folder) => (
-          <div key={folder} className="flex items-center justify-between gap-2 rounded-md border border-rule bg-raised px-3 py-2 text-sm text-body">
+          <div key={folder} className="flex items-center justify-between gap-2 rounded border border-rule bg-raised px-3 py-2 text-sm text-body">
             <FolderName folder={folder} unreachable={unreachable.has(folder)} />
             <ConfirmButton
               label={
@@ -1378,7 +1464,7 @@ function SampleFoldersSection() {
         ))}
         <button
           onClick={() => run(add())}
-          className="flex items-center justify-center gap-2 rounded-md border border-dashed border-rule-strong py-2.5 text-sm text-engrave hover:border-orange-400/40 hover:text-orange-300"
+          className={`${btnSm} self-start`}
         >
           <FolderPlus size={15} />
           {t.add}
@@ -1466,8 +1552,8 @@ function UpdatesSection() {
     <section>
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold text-cream">Hivo{version ? ` ${version}` : ""}</h2>
-          <p className="mt-0.5 text-xs text-engrave">{UPDATES_ENABLED ? t.hint : t.devBuild}</p>
+          <h3 className="font-semibold text-cream">Hivo{version ? ` ${version}` : ""}</h3>
+          <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{UPDATES_ENABLED ? t.hint : t.devBuild}</p>
         </div>
         <button
           onClick={() => void check()}
@@ -1479,11 +1565,11 @@ function UpdatesSection() {
       </div>
       {line !== null && (
         <div className="mt-2 flex items-center gap-3 text-xs">
-          <span className={status === "error" ? "text-red-300" : status === "available" ? "text-cream" : "text-emerald-300"} title={status === "error" ? update.error : undefined}>{line}</span>
+          <span className={status === "error" ? "text-red-300" : status === "available" ? "text-cream" : "text-ok"} title={status === "error" ? update.error : undefined}>{line}</span>
           {status === "available" && (
             <button
               onClick={() => void installUpdate()}
-              className="shrink-0 rounded-md border border-rule-strong px-3 py-1.5 text-xs text-cream hover:bg-raised"
+              className={`shrink-0 ${btnSm}`}
             >
               {t.install}
             </button>

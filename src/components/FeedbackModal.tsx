@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import { useAppStore } from "../store/useAppStore";
-import { Modal, btnPrimary, btnQuiet, engrave, input, sectionLabel, btnSm } from "../ui";
+import { Modal, btn, btnPrimary, btnSm, input } from "../ui";
 import { currentLang, dict, tr } from "../i18n";
 import { supabase } from "../lib/supabase";
 import {
@@ -26,6 +26,7 @@ import {
 const T = dict(
   {
     title: "Report a bug or send feedback",
+    kind: "Kind of message",
     bug: "Bug",
     idea: "Idea",
     question: "Question",
@@ -45,6 +46,7 @@ const T = dict(
   },
   {
     title: "Signaler un bug ou donner ton avis",
+    kind: "Type de message",
     bug: "Bug",
     idea: "Idée",
     question: "Question",
@@ -63,6 +65,8 @@ const T = dict(
     copied: "Copié",
   },
 );
+
+const LABEL = "text-[13px] font-semibold text-cream";
 
 type Status = { kind: "idle" } | { kind: "sending" } | { kind: "sent" } | { kind: "error"; error: FeedbackErrorKind; detail: string };
 
@@ -149,16 +153,14 @@ function FeedbackForm({ draft }: { draft: FeedbackDraft }) {
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex gap-1" role="group" aria-label={t.title}>
+        <div className="flex gap-0.5 rounded bg-well p-0.5 shadow-well" role="group" aria-label={t.kind}>
           {FEEDBACK_CATEGORIES.map((c) => (
             <button
               key={c}
               type="button"
               onClick={() => setCategory(c)}
               aria-pressed={category === c}
-              className={`rounded px-3 py-1 font-mono text-[11px] uppercase tracking-[0.08em] ${
-                category === c ? "bg-cream font-medium text-chassis" : "border border-rule-strong text-body hover:bg-raised"
-              }`}
+              className={`h-8 rounded-[3px] px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream ${category === c ? "bg-cream text-chassis" : "text-body hover:text-cream"}`}
             >
               {t[c]}
             </button>
@@ -167,10 +169,10 @@ function FeedbackForm({ draft }: { draft: FeedbackDraft }) {
 
         <div>
           <div className="flex items-baseline justify-between">
-            <label htmlFor="feedback-message" className={sectionLabel}>
+            <label htmlFor="feedback-message" className={LABEL}>
               {t.message}
             </label>
-            <span className={`${engrave} tabular-nums`}>
+            <span className="font-mono text-xs tabular-nums text-engrave">
               {message.length}/{MESSAGE_MAX}
             </span>
           </div>
@@ -188,23 +190,24 @@ function FeedbackForm({ draft }: { draft: FeedbackDraft }) {
         </div>
 
         <div>
-          <label htmlFor="feedback-email" className={sectionLabel}>
+          <label htmlFor="feedback-email" className={LABEL}>
             {t.email}
           </label>
           <input
             id="feedback-email"
             type="email"
             autoComplete="email"
+            placeholder="you@example.com"
             value={replyTo}
             onChange={(e) => setReplyTo(e.target.value)}
             className={`${input} mt-1.5`}
           />
         </div>
 
-        <div className={engrave}>{t.attached(contextLine(ctx))}</div>
+        <div className="text-[13px] leading-[18px] text-engrave">{t.attached(contextLine(ctx))}</div>
 
         {errorText && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-missing">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-red-300">
             <span>{errorText}</span>
             <button type="button" onClick={copy} className={`${btnSm}`}>
               {copied ? t.copied : t.copy}
@@ -214,7 +217,7 @@ function FeedbackForm({ draft }: { draft: FeedbackDraft }) {
 
         <div className="flex items-center justify-end gap-2">
           {status.kind === "sent" && <span className="mr-auto text-sm text-cream">{t.sent}</span>}
-          <button type="button" onClick={close} className={btnQuiet}>
+          <button type="button" onClick={close} className={btn}>
             {t.cancel}
           </button>
           <button type="submit" disabled={!canSend} className={btnPrimary}>

@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import * as api from "../lib/tauri";
 import { formatDateTime } from "../lib/format";
 import type { FirewallState, PhoneConfirming, PhonePairing, PhoneSyncStatus } from "../types";
-import { btn, btnPrimary } from "../ui";
+import { Checkbox, btn, btnPrimary } from "../ui";
 import { usePhoneInbox } from "../store/usePhoneInbox";
 import { dict, tr } from "../i18n";
 import { errorText, errorReason } from "../lib/errors";
@@ -234,7 +234,7 @@ export function PhoneSyncSettings() {
   }, [quiet, checkFirewall]);
 
   const confirmBlock = (c: PhoneConfirming) => (
-    <div key={c.id} className="mt-3 rounded-lg border border-rule bg-raised p-4">
+    <div key={c.id} className="mt-3 rounded border border-rule bg-raised p-4">
       <div className="text-xs font-semibold text-cream">{t.confirmTitle}</div>
       <p className="mt-1 text-xs leading-relaxed text-body">{t.confirmBody(c.name ?? t.unnamed)}</p>
       <div className="mt-3 font-mono text-3xl tracking-[0.2em] text-cream" aria-live="polite">
@@ -267,28 +267,27 @@ export function PhoneSyncSettings() {
 
   return (
     <section id="phone-sync">
-      <h2 className="text-sm font-semibold text-cream">{t.title}</h2>
-      <p className="mt-1 text-xs leading-relaxed text-engrave">{t.intro}</p>
+      <h3 className="font-semibold text-cream">{t.title}</h3>
+      <p className="mt-0.5 text-[13px] leading-[18px] text-engrave">{t.intro}</p>
 
-      <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs text-body">
-        <input
-          type="checkbox"
+      <div className="mt-3 text-[13px] text-body">
+        <Checkbox
           checked={on}
           disabled={busy || !status}
-          onChange={(e) => {
+          onChange={(next) => {
             setPairing(null);
-            void run(() => api.phoneSyncEnable(e.target.checked));
+            void run(() => api.phoneSyncEnable(next));
           }}
-          className="mt-0.5 accent-orange-500"
-        />
-        <span>{t.toggle}</span>
-      </label>
-      <div className={`mt-2 text-xs ${on ? "text-emerald-300" : "text-engrave"}`}>{on && status?.port ? t.on(status.port) : t.off}</div>
+        >
+          {t.toggle}
+        </Checkbox>
+      </div>
+      <div className={`mt-2 text-xs ${on ? "text-ok" : "text-engrave"}`}>{on && status?.port ? t.on(status.port) : t.off}</div>
       {on && <div className="mt-1 font-mono text-[11px] text-engrave">{status?.addresses.length ? t.addresses(status.addresses.join(", ")) : t.noAddress}</div>}
       {status?.error && <div className="mt-2 text-xs text-red-300">{errorReason(status.error)}</div>}
       <p className="mt-2 text-[11px] leading-relaxed text-engrave">{t.firewall}</p>
       {windows && on && fw?.needsFix ? (
-        <div className="mt-3 rounded-lg border border-hot bg-panel p-3">
+        <div className="mt-3 rounded border border-hot bg-panel p-3">
           <div className="text-xs font-semibold text-cream">{t.fwTitle}</div>
           <p className="mt-1 text-xs leading-relaxed text-body">
             {fw.blocked ? t.fwBlocked : t.fwNotAllowed}
@@ -325,7 +324,7 @@ export function PhoneSyncSettings() {
       )}
 
       {pairing && (
-        <div className="mt-3 rounded-lg border border-rule bg-panel p-4">
+        <div className="mt-3 rounded border border-rule bg-panel p-4">
           <p className="text-xs leading-relaxed text-body">{t.scan}</p>
           {waitingThis ? (
             confirmBlock(waitingThis)
@@ -347,7 +346,7 @@ export function PhoneSyncSettings() {
               <div className="mt-1 select-all break-all rounded border border-rule bg-raised p-2 font-mono text-[11px] text-body">{pairing.url}</div>
             </>
           )}
-          <div className={`mt-2 text-xs ${justPaired ? "text-emerald-300" : "text-engrave"}`}>
+          <div className={`mt-2 text-xs ${justPaired ? "text-ok" : "text-engrave"}`}>
             {justPaired ? t.connected(justPaired.name ?? t.unnamed) : expired || waitingThis ? null : t.waiting}
           </div>
           {quiet && !fw?.needsFix && <p className="mt-1 text-[11px] leading-relaxed text-engrave">{t.notFound}</p>}
@@ -375,7 +374,7 @@ export function PhoneSyncSettings() {
       {paired.length === 0 ? (
         <p className="mt-1 text-xs text-engrave">{t.none}</p>
       ) : (
-        <ul className="mt-1 divide-y divide-rule rounded-lg border border-rule">
+        <ul className="mt-1 divide-y divide-rule rounded border border-rule">
           {paired.map((d) => (
             <li key={d.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0">
@@ -393,7 +392,7 @@ export function PhoneSyncSettings() {
                   onClick={() => void pair(d.id)}
                   disabled={busy}
                   title={t.repairHint}
-                  className={`shrink-0 rounded-md px-3 py-1.5 text-xs disabled:opacity-40 ${d.needsNewQr || d.legacyPairing ? "bg-orange-500 font-medium text-chassis hover:bg-orange-400" : "border border-rule-strong text-body hover:bg-raised"}`}
+                  className={`shrink-0 rounded px-3 py-1.5 text-xs disabled:opacity-40 ${d.needsNewQr || d.legacyPairing ? "border border-cream font-semibold text-cream hover:bg-raised" : "border border-rule-strong text-body hover:bg-raised"}`}
                 >
                   {t.repair}
                 </button>
@@ -404,7 +403,7 @@ export function PhoneSyncSettings() {
                   void run(() => api.phoneSyncForget(d.id));
                 }}
                 disabled={busy}
-                className="shrink-0 rounded-md border border-rule-strong px-3 py-1.5 text-xs text-body hover:bg-raised disabled:opacity-40"
+                className="shrink-0 rounded border border-rule-strong px-3 py-1.5 text-xs text-body hover:bg-raised disabled:opacity-40"
               >
                 {t.forget}
               </button>
