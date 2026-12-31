@@ -168,11 +168,16 @@ export function buildCalendar(projects: ProjectInfo[], ws: Workspace, today = ne
 /** Songs in Release or Promotion with no date anywhere (not on a dated
  * release, no kit date): the Calendar can't show them, so it says how many. */
 export function undatedReleased(projects: ProjectInfo[], ws: Workspace): number {
+  return undatedReleasedSongs(projects, ws).length;
+}
+
+/** Those songs. */
+export function undatedReleasedSongs(projects: ProjectInfo[], ws: Workspace): ProjectInfo[] {
   const dated = new Set((ws.albums as Album[]).filter((a) => a.releaseDate).flatMap((a) => a.trackPaths));
   return projects.filter((p) => {
     const meta = ws.songs[p.path];
     return !p.isTemplate && !meta?.archived && (meta?.status === "release" || meta?.status === "promotion") && !dated.has(p.path) && !meta?.launchKit?.edits?.releaseDate;
-  }).length;
+  });
 }
 
 /** "December 2026" group label. */

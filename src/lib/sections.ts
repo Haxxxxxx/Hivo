@@ -28,8 +28,9 @@ export function sectionOf(view: View): SectionId {
   return "home";
 }
 
-/** Pages reached from inside a destination (one song), never a tab. */
-const DETAIL: View[] = ["song"];
+/** Screens that are never a tab: a page reached from inside a destination
+ * (one song), or a view picked by a switch on the page (Releases by date). */
+const DETAIL: View[] = ["song", "calendar"];
 
 /** The crew's members and settings pages are the owner's. */
 const OWNER_ONLY: View[] = ["crewMembers", "crewSettings"];

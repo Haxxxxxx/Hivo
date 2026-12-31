@@ -551,6 +551,17 @@ export interface PackagePlan {
 
 export type AlbumKind = "album" | "ep" | "single" | "mixtape";
 
+export type RunPostId = "announce" | "teaser" | "releaseDay" | "followUp";
+
+export interface RunSheet {
+  /** The track whose kit gives the captions and the files. */
+  from?: string;
+  /** Dates moved off the suggested ones (yyyy-mm-dd). */
+  dates?: Partial<Record<RunPostId, string>>;
+  /** When each post was ticked as posted. */
+  posted?: Partial<Record<RunPostId, number>>;
+}
+
 export interface Album {
   id: string;
   title: string;
@@ -562,6 +573,12 @@ export interface Album {
   /** Ordered tracklist, by .flp path. */
   trackPaths: string[];
   createdAtMs: number;
+  /** The label and the ℗ / © line, set once here and read by every track's
+   * Launch Kit (a kit's own edit still wins). Local only, like the notes. */
+  label?: string;
+  copyright?: string;
+  /** What to post and when (src/lib/releases.ts). Local only. */
+  runSheet?: RunSheet;
   /** Shared with the crew (the release and its shared tracks). */
   shared?: boolean;
   /** Its id in the crew database, set on first share; kept after unsharing

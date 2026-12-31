@@ -555,9 +555,14 @@ function generate(input: KitInput) {
           ? { value: date.value, source: "suggested", note: t.fromSiblings(date.release.title) }
           : { value: date.value, source: "suggested", note: t.firstFriday(LEAD_DAYS, date.skipped) };
 
-  // Distribution details.
+  // Distribution details. A label set on the song's release is the one
+  // answer for all its tracks.
+  const inAlbum = albums.find((a) => a.trackPaths.includes(project.path));
+  const releaseLabel = inAlbum?.label?.trim();
   const label = input.labelName?.trim();
-  g.label = label
+  g.label = releaseLabel
+    ? { value: releaseLabel, source: "detected", note: t.fromRelease(inAlbum!.title) }
+    : label
     ? { value: label, source: "suggested", note: t.labelCrew }
     : g.artists.value
       ? { value: g.artists.value.split(",")[0].trim(), source: "suggested", note: t.labelSelf }
@@ -567,7 +572,6 @@ function generate(input: KitInput) {
   g.language = { value: "", source: "missing", note: lastLanguage ? t.languageLast(lastLanguage) : t.languageMissing };
   g.isrc = { value: "", source: "suggested", note: t.isrcNote };
   g.upc = { value: "", source: "suggested", note: t.upcNote };
-  const inAlbum = albums.find((a) => a.trackPaths.includes(project.path));
   g.releaseType = inAlbum
     ? { value: KIND_LABEL[inAlbum.kind], source: "detected", note: t.fromRelease(inAlbum.title) }
     : { value: "Single", source: "suggested", note: t.singleNote };
@@ -578,7 +582,7 @@ function generate(input: KitInput) {
   g.releaseTitle = inAlbum
     ? { value: inAlbum.title, source: "detected", note: t.fromReleases }
     : { value: "", source: "suggested", note: t.singleReleaseTitle };
-  g.copyright = { value: "", source: "suggested", note: t.copyrightNote };
+  g.copyright = inAlbum?.copyright?.trim() ? { value: inAlbum.copyright.trim(), source: "detected", note: t.fromRelease(inAlbum.title) } : { value: "", source: "suggested", note: t.copyrightNote };
 
   return g;
 }
@@ -759,7 +763,7 @@ export function buildKit(input: KitInput): KitField[] {
   const drafts = ai?.drafts;
   values.releaseTitle = edits.releaseTitle ?? (g.releaseTitle.value || values.title);
   const year = /^(\d{4})-/.exec(values.releaseDate)?.[1] ?? String((input.today ?? new Date()).getFullYear());
-  values.copyright = edits.copyright ?? (values.label ? `℗ ${year} ${values.label}` : "");
+  values.copyright = edits.copyright ?? (g.copyright.value || (values.label ? `℗ ${year} ${values.label}` : ""));
   values.coverBrief = edits.coverBrief ?? drafts?.coverBrief ?? coverBrief(values, input.meta);
   const captionLang = input.captionLanguage ?? "fr";
   values.captions = edits.captions ?? drafts?.captions ?? captions(values, captionLang, !!input.meta.launchKit?.preSaveUrl?.trim());
