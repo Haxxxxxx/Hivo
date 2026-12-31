@@ -93,6 +93,7 @@
     "allow-set-cover-credentials",
     "allow-generate-cover",
     "allow-save-cover",
+    "allow-attach-final-cover",
     "allow-youtube-status",
     "allow-set-youtube-key",
     "allow-youtube-search",

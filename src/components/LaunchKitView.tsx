@@ -37,7 +37,7 @@ import { dict, plural, tr } from "../i18n";
 import { aiDisclosure, draftCopy, reviewKit } from "../lib/ai";
 import { formatRelative } from "../lib/format";
 import { formatBpm, stageRank, statusInfo } from "../lib/songs";
-import type { Album, AudioAnalysis, FileEntry, KitFieldId, ProjectInfo, Snippet } from "../types";
+import type { SongMeta, Album, AudioAnalysis, FileEntry, KitFieldId, ProjectInfo, Snippet } from "../types";
 import { useVisibleSongs } from "./LibraryView";
 import { SongPicker } from "./SongPicker";
 import { ShortsPanel } from "./ShortsPanel";
@@ -95,8 +95,15 @@ const T = dict(
     usedForAll: (label: string, n: number) => `${label} copied to ${n} other track${plural(n, "", "s")}`,
     coverRules: "Distributors reject covers with URLs, social handles, prices or store logos.",
     coverIsReady: "Final cover marked ready",
-    coverNotReady: "Final cover not marked ready",
-    coverSpec: "3000 × 3000 px, JPG or PNG, RGB. Tick it once your final cover is made.",
+    coverSpec: "3000 × 3000 px, JPG or PNG, RGB. Hivo checks the size when you attach it.",
+    coverNone: "No final cover attached",
+    coverAttached: "Final cover attached",
+    coverFile: (name: string, w: number, h: number): string => `${name}, ${w} × ${h} px, in the kit folder.`,
+    coverAttach: "Attach the final cover",
+    coverReplace: "Replace",
+    coverShow: "Show in folder",
+    coverElsewhere: "My final cover is ready somewhere else",
+    coverSample: "Not on sample data.",
     briefFor: "Brief for whoever makes it",
     captionsIntro: "Drafted from the fields in steps 1 and 2.",
     capAnnounce: "Announce",
@@ -225,7 +232,6 @@ const T = dict(
     preSaveHint: "Optional. The captions mention a pre-save only when there's one",
     preSaveInvalid: "An https:// link",
     // Cover
-    finalCoverReady: "Final cover ready (3000 × 3000)",
     // AI overwrite
     overwriteConfirm: "This replaces the captions and brief you edited. Write new ones anyway?",
     writeAnyway: "Write anyway",
@@ -273,8 +279,15 @@ const T = dict(
     usedForAll: (label: string, n: number) => `${label} copié sur ${n} autre${plural(n, "", "s")} morceau${plural(n, "", "x")}`,
     coverRules: "Les distributeurs refusent les covers avec des URL, des pseudos, des prix ou des logos de plateformes.",
     coverIsReady: "Cover finale marquée prête",
-    coverNotReady: "Cover finale pas marquée prête",
-    coverSpec: "3000 × 3000 px, JPG ou PNG, RVB. Coche une fois ta cover finale faite.",
+    coverSpec: "3000 × 3000 px, JPG ou PNG, RVB. Hivo vérifie la taille quand tu la joins.",
+    coverNone: "Aucune cover finale jointe",
+    coverAttached: "Cover finale jointe",
+    coverFile: (name: string, w: number, h: number) => `${name}, ${w} × ${h} px, dans le dossier du kit.`,
+    coverAttach: "Joindre la cover finale",
+    coverReplace: "Remplacer",
+    coverShow: "Afficher dans le dossier",
+    coverElsewhere: "Ma cover finale est prête ailleurs",
+    coverSample: "Pas sur les données d'exemple.",
     briefFor: "Brief pour la personne qui la fait",
     captionsIntro: "Rédigés à partir des champs des étapes 1 et 2.",
     capAnnounce: "Annonce",
@@ -394,7 +407,6 @@ const T = dict(
     preSave: "Lien de pré-save",
     preSaveHint: "Optionnel. Les textes ne parlent de pré-save que s'il y en a un",
     preSaveInvalid: "Un lien en https://",
-    finalCoverReady: "Cover finale prête (3000 × 3000)",
     overwriteConfirm: "Ça remplace les textes et le brief que tu as modifiés. En écrire de nouveaux quand même ?",
     writeAnyway: "Écrire quand même",
   },
@@ -805,16 +817,7 @@ function KitPage({ launchPath }: { launchPath: string }) {
           {step === "cover" && (
             <>
               <StepHead title={t.stepCover} sub={t.coverRules} />
-              <div className={`${CARD} flex flex-wrap items-center gap-4 px-4 py-3.5`}>
-                <StatusDot color={meta.launchKit?.finalCoverDone ? "var(--color-ok)" : "var(--color-warn)"} glow={false} />
-                <div className="min-w-[220px] flex-1">
-                  <div className="font-semibold text-cream">{meta.launchKit?.finalCoverDone ? t.coverIsReady : t.coverNotReady}</div>
-                  <div className="text-[13px] leading-[18px] text-engrave">{t.coverSpec}</div>
-                </div>
-                <Checkbox checked={!!meta.launchKit?.finalCoverDone} onChange={(on) => patchKit(project.path, { finalCoverDone: on || undefined })}>
-                  {t.finalCoverReady}
-                </Checkbox>
-              </div>
+              <FinalCoverCard path={project.path} meta={meta} title={byId("title").value || project.name} demoMode={demoMode} />
               <div className={`${CARD} flex flex-col gap-2 p-4`}>
                 <div className="font-semibold text-cream">{t.briefFor}</div>
                 <FieldRow field={byId("coverBrief")} onChange={(v) => setKitEdit(project.path, "coverBrief", v)} bare />
@@ -970,6 +973,63 @@ const CARD = "rounded border border-rule bg-panel shadow-plate";
 const TONE = { warn: "text-warn", ok: "text-ok", idle: "text-engrave" };
 const TH = "border-b border-rule-strong px-2.5 py-2.5 text-left font-mono text-[10.5px] font-normal uppercase tracking-[0.14em] text-engrave";
 const TD = "border-b border-rule px-2.5 py-2.5 align-middle";
+
+/** The final cover: attached through a native picker that checks it (Rust:
+ * `attach_final_cover`), or ticked by hand when it lives somewhere else. */
+function FinalCoverCard({ path, meta, title, demoMode }: { path: string; meta: SongMeta; title: string; demoMode: boolean }) {
+  const t = tr(T);
+  const patchKit = useAppStore((s) => s.patchKit);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const kit = meta.launchKit;
+  const file = kit?.finalCover;
+  const ready = !!kit?.finalCoverDone;
+
+  async function attach() {
+    setBusy(true);
+    setError(null);
+    try {
+      const got = await api.attachFinalCover({ song: path, previousFolder: previousKitFolder(meta), folderName: title });
+      if (got) patchKit(path, { finalCover: { ...got, atMs: Date.now() }, finalCoverDone: true });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`${CARD} flex flex-col gap-3 px-4 py-3.5`}>
+      <div className="flex flex-wrap items-center gap-4">
+        <StatusDot color={ready ? "var(--color-ok)" : "var(--color-warn)"} glow={false} />
+        <div className="min-w-[220px] flex-1">
+          <div className="font-semibold text-cream">{file ? t.coverAttached : ready ? t.coverIsReady : t.coverNone}</div>
+          <div className="break-all text-[13px] leading-[18px] text-engrave">
+            {file ? t.coverFile(file.path.split(/[\\/]/).pop() ?? "", file.width, file.height) : t.coverSpec}
+          </div>
+        </div>
+        {file && (
+          <button onClick={() => api.revealInFileManager(file.path)} className={btnSm}>
+            {t.coverShow}
+          </button>
+        )}
+        <button onClick={attach} disabled={busy || demoMode} title={demoMode ? t.coverSample : undefined} className={file ? btnSm : btn}>
+          {file ? t.coverReplace : t.coverAttach}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="text-[13px] leading-[18px] text-missing">
+          {error}
+        </p>
+      )}
+      {!file && (
+        <Checkbox checked={ready} onChange={(on) => patchKit(path, { finalCoverDone: on || undefined })}>
+          {t.coverElsewhere}
+        </Checkbox>
+      )}
+    </div>
+  );
+}
 
 function StepHead({ title, sub, action }: { title: string; sub?: React.ReactNode; action?: React.ReactNode }) {
   return (
