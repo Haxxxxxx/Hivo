@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCircle2, FolderOpen, Minus, Pause, Play, Plus, Rocket, RotateCcw, Sparkles } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Check, ChevronRight, FolderOpen, Minus, Pause, Pencil, Play, Plus, RotateCcw, Sparkles } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { useCrewStore } from "../store/useCrewStore";
 import * as api from "../lib/tauri";
@@ -15,10 +15,8 @@ import {
   type KitLang,
   kitSnippets,
   SNIPPET_LENGTHS,
-  DISTRIBUTION_FIELDS,
   artistLine,
   masterBaseName,
-  METADATA_FIELDS,
   type Check as KitCheck,
   type KitField,
   type KitInput,
@@ -28,19 +26,25 @@ import {
   parseDate,
 } from "../lib/launchKit";
 import { busyDates, daysUntil, releaseOf } from "../lib/releaseDates";
+import { KIT_STEPS, canShareAnswer, needsAnswer, releaseOwned, stepAfter, stepFields, type KitStepId } from "../lib/kitSteps";
+import { captionSections } from "../lib/releases";
+import { changeStage } from "../store/stageMoves";
+import { useToast } from "../store/useToast";
+import { KitHub } from "./launchkit/KitHub";
+import { openReleaseTab } from "./releases/ReleasePage";
 import { acceptFingerprint, exportedFolderName, exportFingerprint, exportStatus, isKitAccepted, isLossless, kitMaster, lastLyricsLanguage, previousKitFolder } from "../lib/kitState";
 import { dict, plural, tr } from "../i18n";
 import { aiDisclosure, draftCopy, reviewKit } from "../lib/ai";
 import { formatRelative } from "../lib/format";
-import { stageRank, statusInfo } from "../lib/songs";
-import type { AudioAnalysis, FileEntry, ProjectInfo, Snippet } from "../types";
+import { formatBpm, stageRank, statusInfo } from "../lib/songs";
+import type { Album, AudioAnalysis, FileEntry, KitFieldId, ProjectInfo, Snippet } from "../types";
 import { useVisibleSongs } from "./LibraryView";
 import { SongPicker } from "./SongPicker";
 import { ShortsPanel } from "./ShortsPanel";
 import { CoverConcepts } from "./CoverConcepts";
 import { ConfirmButton, Modal, StatusSelect, btn, btnPrimary, btnSm } from "./ui";
 import { canRenderInApp } from "../lib/daws";
-import { Card, CheckLine, FieldRow, KitStatus, StatusDot } from "../ui";
+import { CheckLine, Checkbox, FieldRow, MixdownText, SourceBadge, StatusDot } from "../ui";
 import { errorReason, errorText } from "../lib/errors";
 
 // Snippet colors: the dark categorical slots, in fixed order (as elsewhere).
@@ -49,6 +53,65 @@ const SNIPPET_COLORS = ["#ff5a1f", "#f2efe8", "#3ddc84"];
 
 const T = dict(
   {
+    steps: "Kit steps",
+    breadcrumb: "Breadcrumb",
+    launchKit: "Launch Kit",
+    openSong: "Open song",
+    onRelease: (title: string, n: number | null) => (n ? `${title}, track ${n}` : title),
+    stepDistribution: "Distribution",
+    stepSnippets: "Snippets",
+    stepShorts: "Shorts",
+    stepCover: "Cover art",
+    stepExport: "Export",
+    back: "Back",
+    next: (step: string) => `Next: ${step}`,
+    stNeed: (n: number) => `${n} need${plural(n, "s", "")} you`,
+    stCheck: (n: number) => `${n} to check`,
+    stDone: "Done",
+    stNoMixdown: "No mixdown",
+    stListening: "Listening…",
+    stNoAnalysis: "Could not be read",
+    stSnippets: (n: number) => `${n} set`,
+    stNoFfmpeg: "ffmpeg not set",
+    stShortsReady: "Ready to render",
+    stCoverReady: "Ready",
+    stCoverNot: "Not ready",
+    stDrafted: "Drafted",
+    stEdited: "Edited by you",
+    stEmpty: "Empty",
+    needsYou: "Needs you",
+    fieldsLeft: (n: number) => `${n} field${plural(n, "", "s")}`,
+    allAnswered: "All answered",
+    filledIn: "Filled in for you",
+    colField: "Field",
+    colValue: "Value",
+    colSource: "Source",
+    none: "None",
+    editField: (label: string) => `Edit ${label}`,
+    srcRelease: "Release",
+    setOnce: (title: string) => `set once on ${title}`,
+    onTheRelease: "On the release",
+    useForAll: (n: number, title: string) => `Use this answer for all ${n} ${title} tracks`,
+    usedForAll: (label: string, n: number) => `${label} copied to ${n} other track${plural(n, "", "s")}`,
+    coverRules: "Distributors reject covers with URLs, social handles, prices or store logos.",
+    coverIsReady: "Final cover marked ready",
+    coverNotReady: "Final cover not marked ready",
+    coverSpec: "3000 × 3000 px, JPG or PNG, RGB. Tick it once your final cover is made.",
+    briefFor: "Brief for whoever makes it",
+    captionsIntro: "Drafted from the fields in steps 1 and 2.",
+    capAnnounce: "Announce",
+    capTeaser: "Teaser, to post with the Hook snippet",
+    capReleaseDay: "Release day",
+    copy: "Copy",
+    captionCopied: "Caption copied",
+    editCaptions: "Edit captions",
+    doneEditing: "Done editing",
+    exportTitle: "Export the kit",
+    exportIntro: "Everything goes into one folder: metadata, snippets, shorts, cover and captions. You can export now and again later; what is missing is listed in the folder.",
+    noExportFolder: "No export folder yet. Choose one before exporting.",
+    chooseFolder: "Choose folder",
+    acceptTitle: "Accept the kit",
+    acceptHint: "Says you checked every pre-filled value. An edit, a new master or a credit change undoes it.",
     empty: "Link a project folder (or load sample data) to build a launch kit.",
     needExportFolder: "Set an export folder in Settings first.",
     openSettings: "Open Settings",
@@ -168,6 +231,65 @@ const T = dict(
     writeAnyway: "Write anyway",
   },
   {
+    steps: "Étapes du kit",
+    breadcrumb: "Fil d'Ariane",
+    launchKit: "Launch Kit",
+    openSong: "Ouvrir le son",
+    onRelease: (title: string, n: number | null) => (n ? `${title}, piste ${n}` : title),
+    stepDistribution: "Distribution",
+    stepSnippets: "Extraits",
+    stepShorts: "Shorts",
+    stepCover: "Cover",
+    stepExport: "Export",
+    back: "Retour",
+    next: (step: string) => `Suivant : ${step}`,
+    stNeed: (n: number) => `${n} à compléter`,
+    stCheck: (n: number) => `${n} à vérifier`,
+    stDone: "Fait",
+    stNoMixdown: "Pas de mixdown",
+    stListening: "Écoute…",
+    stNoAnalysis: "Lecture impossible",
+    stSnippets: (n: number) => `${n} réglé${plural(n, "", "s")}`,
+    stNoFfmpeg: "ffmpeg pas réglé",
+    stShortsReady: "Prêt à rendre",
+    stCoverReady: "Prête",
+    stCoverNot: "Pas prête",
+    stDrafted: "Rédigés",
+    stEdited: "Modifiés par toi",
+    stEmpty: "Vide",
+    needsYou: "À compléter",
+    fieldsLeft: (n: number) => `${n} champ${plural(n, "", "s")}`,
+    allAnswered: "Tout est rempli",
+    filledIn: "Rempli pour toi",
+    colField: "Champ",
+    colValue: "Valeur",
+    colSource: "Source",
+    none: "Aucun",
+    editField: (label: string) => `Modifier ${label}`,
+    srcRelease: "Sortie",
+    setOnce: (title: string) => `réglé une fois sur ${title}`,
+    onTheRelease: "Sur la sortie",
+    useForAll: (n: number, title: string) => `Utiliser cette réponse pour les ${n} morceaux de ${title}`,
+    usedForAll: (label: string, n: number) => `${label} copié sur ${n} autre${plural(n, "", "s")} morceau${plural(n, "", "x")}`,
+    coverRules: "Les distributeurs refusent les covers avec des URL, des pseudos, des prix ou des logos de plateformes.",
+    coverIsReady: "Cover finale marquée prête",
+    coverNotReady: "Cover finale pas marquée prête",
+    coverSpec: "3000 × 3000 px, JPG ou PNG, RVB. Coche une fois ta cover finale faite.",
+    briefFor: "Brief pour la personne qui la fait",
+    captionsIntro: "Rédigés à partir des champs des étapes 1 et 2.",
+    capAnnounce: "Annonce",
+    capTeaser: "Teaser, à poster avec l'extrait du hook",
+    capReleaseDay: "Jour de sortie",
+    copy: "Copier",
+    captionCopied: "Texte copié",
+    editCaptions: "Modifier les textes",
+    doneEditing: "Terminé",
+    exportTitle: "Exporter le kit",
+    exportIntro: "Tout va dans un seul dossier : métadonnées, extraits, shorts, cover et textes. Tu peux exporter maintenant et recommencer plus tard ; ce qui manque est listé dans le dossier.",
+    noExportFolder: "Pas encore de dossier d'export. Choisis-en un avant d'exporter.",
+    chooseFolder: "Choisir un dossier",
+    acceptTitle: "Accepter le kit",
+    acceptHint: "Dit que tu as vérifié chaque valeur pré-remplie. Une modification, un nouveau master ou un crédit changé l'annule.",
     empty: "Relie un dossier de projets (ou charge les données d'exemple) pour monter un Launch Kit.",
     needExportFolder: "Choisis d'abord un dossier d'export dans les Réglages.",
     openSettings: "Ouvrir les Réglages",
@@ -314,9 +436,14 @@ function useAnalysis(project: ProjectInfo | undefined, render: FileEntry | undef
   return state.key === key ? state : { analysis: null, error: null, loading: !!key };
 }
 
+/** Launch Kit: every kit by release, or one song's kit in seven steps. */
 export function LaunchKitView() {
-  const songs = useVisibleSongs();
   const launchPath = useAppStore((s) => s.launchPath);
+  return launchPath ? <KitPage key={launchPath} launchPath={launchPath} /> : <KitHub />;
+}
+
+function KitPage({ launchPath }: { launchPath: string }) {
+  const songs = useVisibleSongs();
   const openLaunchKit = useAppStore((s) => s.openLaunchKit);
   const workspace = useAppStore((s) => s.workspace);
   const settings = useAppStore((s) => s.settings);
@@ -334,19 +461,12 @@ export function LaunchKitView() {
   const patchKit = useAppStore((s) => s.patchKit);
   const updateAlbum = useAppStore((s) => s.updateAlbum);
 
-  // Songs closest to release first: ones with a mixdown, then by stage
-  // (Promotion … Creation), then by last save.
-  const ordered = useMemo(() => {
-    const stage = (p: ProjectInfo) => stageRank(workspace.songs[p.path]?.status);
-    const rank = (p: ProjectInfo) => (p.renders.length ? 0 : 10) + stage(p);
-    return [...songs].sort((a, b) => rank(a) - rank(b) || b.modifiedAtMs - a.modifiedAtMs);
-  }, [songs, workspace.songs]);
   // A kit opened for one song never silently shows another: when that song
   // is gone (archived, a template, no longer in a linked folder), say so.
-  const chosen = launchPath ? songs.find((p) => p.path === launchPath) : undefined;
-  const unavailable = !!launchPath && !chosen;
-  const project = chosen ?? (launchPath ? undefined : ordered[0]);
-  const updateSong = useAppStore((s) => s.updateSong);
+  const project = songs.find((p) => p.path === launchPath);
+  const openAlbum = useAppStore((s) => s.openAlbum);
+  const [step, setStep] = useState<KitStepId>("metadata");
+  const [editingCaptions, setEditingCaptions] = useState(false);
   const setView = useAppStore((s) => s.setView);
   const openDetail = useAppStore((s) => s.openDetail);
   const startRender = useAppStore((s) => s.startRender);
@@ -354,8 +474,6 @@ export function LaunchKitView() {
   const masterFile = project ? kitMaster(project, workspace.songs[project.path]) : undefined;
   const { analysis, error: analysisError, loading } = useAnalysis(project, masterFile, demoMode);
   const [exportState, setExportState] = useState<{ status: "idle" | "running" } | { status: "done"; dir: string } | { status: "error"; message: string }>({ status: "idle" });
-  /** Where the last "need you" jump went, so the next click moves on. */
-  const lastJump = useRef<string | null>(null);
   /** The "what's in your kit" popup, shown once after each export. */
   const [guide, setGuide] = useState<{ guide: KitGuide; lang: KitLang; dir: string } | null>(null);
 
@@ -364,7 +482,7 @@ export function LaunchKitView() {
   const [exportArmed, setExportArmed] = useState(false);
 
   if (!project) {
-    if (unavailable && songs.length > 0) {
+    if (songs.length > 0) {
       return (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
           <p className="max-w-md text-sm text-body">{t.unavailable}</p>
@@ -416,19 +534,6 @@ export function LaunchKitView() {
   // "Move to Release" only once the date has come, never before.
   const releaseDue = beforeRelease && daysToRelease !== null && daysToRelease <= 0;
   const suggestions = fields.filter((f) => f.review && !f.review.stale && f.review.suggestion && f.review.suggestion !== f.value);
-
-  /** The status plate's "N need you": each click goes to the next field
-   * that needs an answer, in page order, then wraps around. */
-  function jumpToNextNeed() {
-    const targets = [...document.querySelectorAll<HTMLElement>("[data-needs-you]")];
-    if (!targets.length) return;
-    // Clicking the plate takes focus, so remember where the last jump went
-    // (by field, since rows re-render as answers come in).
-    const current = targets.findIndex((t) => (t.dataset.kitField ?? t.textContent) === lastJump.current);
-    const target = targets[(current + 1) % targets.length];
-    lastJump.current = target.dataset.kitField ?? target.textContent;
-    focusField(target);
-  }
 
   /** The suggested release date becomes the song's date once the kit is
    * accepted or exported, so the Calendar, the Dashboard and the crew see
@@ -498,248 +603,519 @@ export function LaunchKitView() {
     }
   }
 
+  const form = { metadata: stepFields(fields, "metadata"), distribution: stepFields(fields, "distribution") };
+  const flagged = (f: KitField) => !needsAnswer(f) && (!!f.check || (!!f.review && !f.review.stale && f.review.verdict !== "ok"));
+  type Tone = "warn" | "ok" | "idle";
+  const formStatus = (id: "metadata" | "distribution"): { text: string; tone: Tone } => {
+    const toCheck = form[id].fields.filter(flagged).length;
+    return form[id].missing ? { text: t.stNeed(form[id].missing), tone: "warn" } : toCheck ? { text: t.stCheck(toCheck), tone: "warn" } : { text: t.stDone, tone: "ok" };
+  };
+  const captions = byId("captions");
+  const status: Record<KitStepId, { text: string; tone: Tone }> = {
+    metadata: formStatus("metadata"),
+    distribution: formStatus("distribution"),
+    snippets: !master ? { text: t.stNoMixdown, tone: "warn" } : loading ? { text: t.stListening, tone: "idle" } : !analysis ? { text: t.stNoAnalysis, tone: "warn" } : { text: t.stSnippets(snippets.length), tone: "ok" },
+    shorts: settings.ffmpegPath ? { text: t.stShortsReady, tone: "idle" } : { text: t.stNoFfmpeg, tone: "warn" },
+    cover: meta.launchKit?.finalCoverDone ? { text: t.stCoverReady, tone: "ok" } : { text: t.stCoverNot, tone: "idle" },
+    captions: !captions.value.trim() ? { text: t.stEmpty, tone: "warn" } : { text: captions.source === "edited" ? t.stEdited : t.stDrafted, tone: "ok" },
+    export:
+      exported === "never" || !meta.launchKit?.exported
+        ? { text: "", tone: "idle" }
+        : exported === "changed"
+          ? { text: t.changedSinceExport, tone: "warn" }
+          : { text: t.exportedAgo(formatRelative(meta.launchKit.exported.atMs)), tone: "ok" },
+  };
+  const stepName: Record<KitStepId, string> = { metadata: t.metadata, distribution: t.stepDistribution, snippets: t.stepSnippets, shorts: t.stepShorts, cover: t.stepCover, captions: t.captions, export: t.stepExport };
+  const audioChecks = extra.filter((c) => c.message !== finalCoverMessage());
+  const parts = captionSections(captions.value);
+  const cut = !!(parts.announce || parts.teaser || parts.releaseDay);
+  const prev = stepAfter(step, -1);
+  const next = stepAfter(step);
+  const trackNumber = release ? release.trackPaths.indexOf(project.path) + 1 : null;
+  const facts = [project.tempoBpm ? `${formatBpm(project.tempoBpm)} BPM` : null, meta.key ?? null].filter(Boolean).join(", ");
+  const acceptButton = (
+    <button onClick={handleAccept} disabled={missing > 0 || !!accepted} title={missing > 0 ? t.answerFirst : t.markReviewed} className={btnSm}>
+      <Check size={14} aria-hidden /> {accepted ? t.accepted : t.acceptAll}
+    </button>
+  );
+
   return (
-    <div className="min-w-0 flex-1 overflow-auto px-8 py-7">
-      <div className="mx-auto flex max-w-6xl flex-col gap-5">
-        <header className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-orange-300">
-            <Rocket size={18} />
-            <h1 className="font-display text-3xl uppercase leading-none tracking-tight text-cream">Launch Kit</h1>
-          </div>
-          <SongPicker
-            songs={songs}
-            current={project}
-            workspace={workspace}
-            onSelect={(path) => {
-              openLaunchKit(path);
-              setExportState({ status: "idle" });
-            }}
-          />
-          <StatusSelect compact name={project.name} value={meta.status} onChange={(status) => updateSong(project.path, { status })} />
-          <button onClick={backToSong} className="flex items-center gap-1 text-xs text-body hover:text-cream" title={t.backToSongTitle}>
-            <ArrowLeft size={12} /> {t.backToSong}
-          </button>
-          <KitStatus missing={missing} warnings={warnings} accepted={!!accepted} aiVerified={ai.verified} onJump={jumpToNextNeed} />
-          <div className="ml-auto flex items-center gap-3">
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-body" title={t.artistIdsHint(kitArtists(meta, kitInput.people))}>
-              <input
-                type="checkbox"
-                checked={!!meta.launchKit?.includeArtistIds}
-                onChange={(e) => setKitIncludeArtistIds(project.path, e.target.checked)}
-                className="accent-orange-500"
-              />
-              {t.includeArtistIds}
-            </label>
-            <button
-              onClick={handleAccept}
-              disabled={missing > 0 || !!accepted}
-              title={missing > 0 ? t.answerFirst : t.markReviewed}
-              className={btn}
-            >
-              <Check size={14} /> {accepted ? t.accepted : t.acceptAll}
-            </button>
-            {exported !== "never" && meta.launchKit?.exported && (
-              <span
-                className={`flex items-center gap-1.5 text-xs ${exported === "changed" ? "text-warn" : "text-engrave"}`}
-                title={exported === "changed" ? t.changedSinceExportHint : undefined}
-              >
-                <StatusDot color={exported === "changed" ? "var(--color-warn)" : "var(--color-ok)"} />
-                {exported === "changed" ? t.changedSinceExport : t.exportedAgo(formatRelative(meta.launchKit.exported.atMs))}
-              </span>
-            )}
-            <button
-              onClick={handleExport}
-              disabled={demoMode || exportState.status === "running" || loading}
-              title={demoMode ? t.exportOffDemo : loading ? t.waitAnalysis : t.exportWhere}
-              className={btnPrimary}
-            >
-              <Rocket size={14} /> {exportState.status === "running" ? t.exporting : t.exportKit}
-            </button>
-          </div>
-        </header>
+    <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pb-8 pl-6 pr-12 pt-8">
+      <nav aria-label={t.breadcrumb} className="flex shrink-0 items-center gap-2 text-[13px] text-engrave">
+        <button onClick={() => openLaunchKit(null)} className="rounded text-body hover:text-cream hover:underline focus-visible:outline-2 focus-visible:outline-cream">
+          {t.launchKit}
+        </button>
+        <ChevronRight size={12} aria-hidden />
+        <span className="truncate">{project.name}</span>
+      </nav>
 
-        {releaseDue && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border border-rule bg-panel px-4 py-2.5 text-sm text-cream">
-            <span className="min-w-0 flex-1">{t.releaseDayCame}</span>
-            <button onClick={() => updateSong(project.path, { status: "release" })} className={btn}>
-              {t.moveToStage(statusInfo("release").label)}
-            </button>
-          </div>
-        )}
-
-        {exportArmed && (
-          <div className="flex flex-wrap items-center gap-3 rounded-md border border-warn/40 bg-panel px-4 py-2.5 text-sm text-cream" role="alertdialog">
-            <span className="min-w-0 flex-1">{t.exportConfirm(missing, ai.flagged)}</span>
-            <button onClick={() => setExportArmed(false)} className="text-body hover:text-cream">
-              {t.cancel}
-            </button>
-            <button onClick={handleExport} className={btnPrimary}>
-              {t.exportAnyway}
-            </button>
-          </div>
-        )}
-
-        {exportState.status === "done" && (
-          <div className="flex items-center gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-200">
-            <CheckCircle2 size={16} /> {t.exported(missing + warnings)}
-            <button onClick={() => api.revealInFileManager(exportState.dir)} className="ml-auto flex items-center gap-1 text-xs underline">
-              <FolderOpen size={13} /> {t.showFolder}
-            </button>
-          </div>
-        )}
-        {guide && <KitExportedDialog {...guide} onClose={() => setGuide(null)} />}
-        {exportState.status === "error" && (
-          <div className="flex items-center gap-3 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm text-red-200">
-            <span className="flex-1">{exportState.message}</span>
-            {!settings.outputFolder && (
-              <button onClick={() => setView("settings", "export")} className="shrink-0 text-xs underline">
-                {t.openSettings}
+      <header className="flex shrink-0 flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="break-words font-display text-[52px] font-semibold uppercase leading-[54px] tracking-[0.01em] text-cream">{byId("title").value || project.name}</h1>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-sm text-body">
+            <StatusSelect compact name={project.name} value={meta.status} onChange={(status) => changeStage([project.path], status)} />
+            {facts && <span>{facts}</span>}
+            <MixdownText project={project} />
+            {release && (
+              <button onClick={() => openAlbum(release.id)} className="rounded hover:text-cream hover:underline focus-visible:outline-2 focus-visible:outline-cream">
+                {t.onRelease(release.title, trackNumber)}
               </button>
             )}
-          </div>
-        )}
-        {extra.map((c) => (
-          <div key={c.message} tabIndex={-1} data-needs-you={c.level === "missing" ? "" : undefined} className="flex items-center gap-3 rounded-md outline-none">
-            <div className="min-w-0 flex-1">
-              <CheckLine check={c} />
-            </div>
-            {project.renders.length === 0 && c.level === "missing" && canRenderInApp(project) && !demoMode && (
-              <button onClick={() => void handleRender()} disabled={rendering} className={`${btnSm} shrink-0`}>
-                {rendering ? t.rendering : t.renderNow}
-              </button>
-            )}
-            {c.message === finalCoverMessage() && (
-              <button onClick={() => patchKit(project.path, { finalCoverDone: true })} className={`${btnSm} shrink-0`}>
-                <Check size={13} /> {t.markCoverDone}
-              </button>
-            )}
-          </div>
-        ))}
-        <div className="flex flex-wrap items-center gap-3 text-xs text-body">
-          {suggestions.length > 0 && (
-            <button
-              onClick={() => setKitEdits(project.path, Object.fromEntries(suggestions.map((f) => [f.id, f.review!.suggestion!])))}
-              className="rounded border border-dashed border-engrave px-2 py-1 text-cream hover:bg-raised"
-            >
-              {t.useSuggestions(suggestions.length)}
+            <button onClick={backToSong} title={t.backToSongTitle} className="rounded text-engrave underline underline-offset-2 hover:text-cream focus-visible:outline-2 focus-visible:outline-cream">
+              {t.openSong}
             </button>
-          )}
-          {Object.keys(edits).length > 0 && (
-            <span title={t.resetConfirm}>
-              <ConfirmButton label={t.resetAll} confirmLabel={t.clickAgain} onConfirm={() => setKitEdits(project.path, null)} className="hover:text-cream" />
-            </span>
-          )}
-          <span title={t.blankConfirm}>
-            <ConfirmButton
-              label={t.startBlank}
-              confirmLabel={t.clickAgain}
-              onConfirm={() => setKitEdits(project.path, Object.fromEntries(fields.filter((f) => f.kind !== "multiline").map((f) => [f.id, ""])))}
-              className="hover:text-cream"
-            />
-          </span>
+          </div>
         </div>
+        <div className="pb-2">
+          <SongPicker songs={songs} current={project} workspace={workspace} onSelect={(path) => openLaunchKit(path)} />
+        </div>
+      </header>
 
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-5">
-          <div className="flex flex-col gap-5">
-            <Card title={t.metadata}>
-              {project.renders.length > 1 && (
-                <MasterPicker
-                  renders={project.renders}
-                  value={meta.launchKit?.master}
-                  current={master}
-                  onChange={(path) => patchKit(project.path, { master: path })}
-                />
+      {releaseDue && (
+        <div className={`${CARD} flex shrink-0 flex-wrap items-center gap-3 px-4 py-2.5 text-sm text-cream`}>
+          <span className="min-w-0 flex-1">{t.releaseDayCame}</span>
+          <button onClick={() => changeStage([project.path], "release")} className={btnSm}>
+            {t.moveToStage(statusInfo("release").label)}
+          </button>
+        </div>
+      )}
+
+      <div className="grid shrink-0 grid-cols-[210px_minmax(0,1fr)] items-start gap-x-8">
+        <nav aria-label={t.steps} className="sticky top-0 flex flex-col gap-0.5">
+          {KIT_STEPS.map((id, i) => {
+            const on = id === step;
+            return (
+              <button
+                key={id}
+                onClick={() => setStep(id)}
+                aria-current={on ? "step" : undefined}
+                className={`flex items-start gap-3 rounded px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-cream ${on ? "bg-raised" : "hover:bg-row-hover"}`}
+              >
+                <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] ${on ? "border-cream text-cream" : "border-rule-strong text-engrave"}`}>{i + 1}</span>
+                <span className="min-w-0">
+                  <span className={`block text-sm ${on ? "font-semibold text-cream" : "text-body"}`}>{stepName[id]}</span>
+                  {status[id].text && <span className={`block text-[13px] leading-[18px] ${TONE[status[id].tone]}`}>{status[id].text}</span>}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex min-w-0 max-w-[760px] flex-col gap-5">
+          {exportArmed && (
+            <div className={`${CARD} flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm text-cream`} role="alertdialog">
+              <StatusDot color="var(--color-warn)" glow={false} />
+              <span className="min-w-0 flex-1">{t.exportConfirm(missing, ai.flagged)}</span>
+              <button onClick={() => setExportArmed(false)} className={btnSm}>
+                {t.cancel}
+              </button>
+              <button onClick={handleExport} className={btnSm}>
+                {t.exportAnyway}
+              </button>
+            </div>
+          )}
+          {exportState.status === "done" && (
+            <div role="status" className={`${CARD} flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm text-cream`}>
+              <StatusDot color="var(--color-ok)" glow={false} />
+              <span className="min-w-0 flex-1">{t.exported(missing + warnings)}</span>
+              <button onClick={() => api.revealInFileManager(exportState.dir)} className={btnSm}>
+                <FolderOpen size={14} aria-hidden /> {t.showFolder}
+              </button>
+            </div>
+          )}
+          {exportState.status === "error" && (
+            <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-missing/40 bg-missing/10 px-4 py-2.5 text-sm text-red-300">
+              <span className="min-w-0 flex-1">{exportState.message}</span>
+              {!settings.outputFolder && (
+                <button onClick={() => setView("settings", "export")} className={btnSm}>
+                  {t.openSettings}
+                </button>
               )}
-              <div className="flex flex-col divide-y divide-rule">
-                {METADATA_FIELDS.map((id) => (
-                  <FieldRow key={id} field={byId(id)} onChange={(v) => setKitEdit(project.path, id, v)} />
-                ))}
-              </div>
-            </Card>
-            <Card title={t.releaseTiming}>
-              <FieldRow field={releaseDate} onChange={(v) => setKitEdit(project.path, "releaseDate", v)} />
-              <div className="mt-2 flex flex-wrap gap-2 text-xs">
-                {release?.releaseDate && releaseDate.value !== release.releaseDate && (
-                  <button onClick={() => setKitEdit(project.path, "releaseDate", undefined)} className={btn}>
-                    {t.useReleaseDate(release.releaseDate)}
-                  </button>
-                )}
-                {release && !release.releaseDate && parseDate(releaseDate.value) && (
-                  <button onClick={() => updateAlbum(release.id, { releaseDate: releaseDate.value })} title={t.setOnReleaseHint} className={btn}>
-                    {t.setOnRelease(release.title)}
-                  </button>
-                )}
-              </div>
-              <PreSaveInput value={meta.launchKit?.preSaveUrl ?? ""} onChange={(url) => patchKit(project.path, { preSaveUrl: url || undefined, acceptedAtMs: undefined })} />
-            </Card>
-            <Card title={t.distribution}>
-              <div className="flex flex-col divide-y divide-rule">
-                {DISTRIBUTION_FIELDS.map((id) => (
-                  <FieldRow key={id} field={byId(id)} onChange={(v) => setKitEdit(project.path, id, v)} />
-                ))}
-              </div>
-            </Card>
-          </div>
+            </div>
+          )}
 
-          <div className="flex flex-col gap-5">
-            <AiPanel key={`ai:${project.path}`} path={project.path} input={kitInput} fields={fields} />
-            <Card title={t.snippetsCard}>
-              <Snippets
-                project={project}
-                render={master}
-                analysis={analysis}
-                snippets={snippets}
-                loading={loading}
-                error={analysisError}
-                demoMode={demoMode}
-                onMove={(key, start) => setSnippetStart(project.path, key, start)}
-                onLength={(key, length) => setSnippetLength(project.path, key, length)}
-              />
-            </Card>
-            <ShortsPanel
-              key={`shorts:${project.path}`}
-              project={project}
-              master={master}
-              fields={fields}
-              snippets={snippets}
-              analysisLoading={loading}
-              analysisError={analysisError}
-            />
-            <Card title={t.coverBrief}>
-              <FieldRow field={byId("coverBrief")} onChange={(v) => setKitEdit(project.path, "coverBrief", v)} bare />
-              <CoverConcepts
-                key={project.path}
-                path={project.path}
-                title={byId("title").value || project.name}
-                artists={artistLine(byId("artists").value, byId("featuring").value)}
-                brief={byId("coverBrief").value}
-                releaseType={byId("releaseType").value}
-              />
-              <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-body">
-                <input
-                  type="checkbox"
-                  checked={!!meta.launchKit?.finalCoverDone}
-                  onChange={(e) => patchKit(project.path, { finalCoverDone: e.target.checked || undefined })}
-                  className="accent-orange-500"
+          {step === "metadata" && (
+            <>
+              {project.renders.length > 1 && (
+                <div className={`${CARD} px-4 py-3`}>
+                  <MasterPicker renders={project.renders} value={meta.launchKit?.master} current={master} onChange={(path) => patchKit(project.path, { master: path })} />
+                </div>
+              )}
+              <FieldsStep key="metadata" path={project.path} list={form.metadata.fields} release={release} edits={edits} action={acceptButton} />
+            </>
+          )}
+
+          {step === "distribution" && (
+            <>
+              <FieldsStep key="distribution" path={project.path} list={form.distribution.fields} release={release} edits={edits} action={acceptButton} />
+              {((release?.releaseDate && releaseDate.value !== release.releaseDate) || (release && !release.releaseDate && parseDate(releaseDate.value))) && (
+                <div className="flex flex-wrap gap-2">
+                  {release?.releaseDate && releaseDate.value !== release.releaseDate && (
+                    <button onClick={() => setKitEdit(project.path, "releaseDate", undefined)} className={btnSm}>
+                      {t.useReleaseDate(release.releaseDate)}
+                    </button>
+                  )}
+                  {release && !release.releaseDate && parseDate(releaseDate.value) && (
+                    <button onClick={() => updateAlbum(release.id, { releaseDate: releaseDate.value })} title={t.setOnReleaseHint} className={btnSm}>
+                      {t.setOnRelease(release.title)}
+                    </button>
+                  )}
+                </div>
+              )}
+              <div className={`${CARD} px-4 py-3`}>
+                <PreSaveInput value={meta.launchKit?.preSaveUrl ?? ""} onChange={(url) => patchKit(project.path, { preSaveUrl: url || undefined, acceptedAtMs: undefined })} />
+              </div>
+              <AiPanel key={`ai:${project.path}`} path={project.path} input={kitInput} fields={fields} />
+            </>
+          )}
+
+          {step === "snippets" && (
+            <>
+              <StepHead title={t.snippetsCard} sub={t.snippetsHelp} />
+              {audioChecks.map((c) => (
+                <div key={c.message} className="flex items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <CheckLine check={c} />
+                  </div>
+                  {project.renders.length === 0 && c.level === "missing" && canRenderInApp(project) && !demoMode && (
+                    <button onClick={() => void handleRender()} disabled={rendering} className={`${btnSm} shrink-0`}>
+                      {rendering ? t.rendering : t.renderNow}
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div className={`${CARD} p-4`}>
+                <Snippets
+                  project={project}
+                  render={master}
+                  analysis={analysis}
+                  snippets={snippets}
+                  loading={loading}
+                  error={analysisError}
+                  demoMode={demoMode}
+                  onMove={(key, start) => setSnippetStart(project.path, key, start)}
+                  onLength={(key, length) => setSnippetLength(project.path, key, length)}
                 />
-                {t.finalCoverReady}
-              </label>
-            </Card>
-            <Card title={t.captions}>
+              </div>
+            </>
+          )}
+
+          {step === "shorts" && <ShortsPanel key={`shorts:${project.path}`} project={project} master={master} fields={fields} snippets={snippets} analysisLoading={loading} analysisError={analysisError} />}
+
+          {step === "cover" && (
+            <>
+              <StepHead title={t.stepCover} sub={t.coverRules} />
+              <div className={`${CARD} flex flex-wrap items-center gap-4 px-4 py-3.5`}>
+                <StatusDot color={meta.launchKit?.finalCoverDone ? "var(--color-ok)" : "var(--color-warn)"} glow={false} />
+                <div className="min-w-[220px] flex-1">
+                  <div className="font-semibold text-cream">{meta.launchKit?.finalCoverDone ? t.coverIsReady : t.coverNotReady}</div>
+                  <div className="text-[13px] leading-[18px] text-engrave">{t.coverSpec}</div>
+                </div>
+                <Checkbox checked={!!meta.launchKit?.finalCoverDone} onChange={(on) => patchKit(project.path, { finalCoverDone: on || undefined })}>
+                  {t.finalCoverReady}
+                </Checkbox>
+              </div>
+              <div className={`${CARD} flex flex-col gap-2 p-4`}>
+                <div className="font-semibold text-cream">{t.briefFor}</div>
+                <FieldRow field={byId("coverBrief")} onChange={(v) => setKitEdit(project.path, "coverBrief", v)} bare />
+              </div>
+              <div>
+                <CoverConcepts
+                  key={project.path}
+                  path={project.path}
+                  title={byId("title").value || project.name}
+                  artists={artistLine(byId("artists").value, byId("featuring").value)}
+                  brief={byId("coverBrief").value}
+                  releaseType={byId("releaseType").value}
+                />
+              </div>
+            </>
+          )}
+
+          {step === "captions" && (
+            <>
+              <StepHead title={t.captions} sub={t.captionsIntro} />
               <CaptionLanguage
                 value={kitInput.captionLanguage ?? "fr"}
                 own={!!meta.launchKit?.captionLanguage}
                 onChange={(lang) => setKitCaptionLanguage(project.path, lang === (settings.captionLanguage ?? "fr") ? undefined : lang)}
               />
-              <FieldRow field={byId("captions")} onChange={(v) => setKitEdit(project.path, "captions", v)} bare />
-            </Card>
-          </div>
+              {cut &&
+                !editingCaptions &&
+                (
+                  [
+                    ["announce", t.capAnnounce],
+                    ["teaser", t.capTeaser],
+                    ["releaseDay", t.capReleaseDay],
+                  ] as const
+                ).map(([id, label]) =>
+                  parts[id] ? (
+                    <div key={id} className={`${CARD} flex flex-col gap-2 p-4`}>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold text-cream">{label}</span>
+                        <button onClick={() => void navigator.clipboard?.writeText(parts[id]).then(() => useToast.getState().show(t.captionCopied))} className={btnSm}>
+                          {t.copy}
+                        </button>
+                      </div>
+                      <p className="whitespace-pre-wrap text-[15px] leading-6 text-cream">{parts[id]}</p>
+                    </div>
+                  ) : null,
+                )}
+              {(editingCaptions || !cut) && (
+                <div className={`${CARD} p-4`}>
+                  <FieldRow field={captions} onChange={(v) => setKitEdit(project.path, "captions", v)} bare />
+                </div>
+              )}
+              {cut && (
+                <div className="flex">
+                  <button onClick={() => setEditingCaptions(!editingCaptions)} className={btnSm}>
+                    {editingCaptions ? (
+                      t.doneEditing
+                    ) : (
+                      <>
+                        <Pencil size={14} aria-hidden /> {t.editCaptions}
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+              <AiPanel key={`ai:${project.path}`} path={project.path} input={kitInput} fields={fields} />
+            </>
+          )}
+
+          {step === "export" && (
+            <>
+              <StepHead title={t.exportTitle} sub={t.exportIntro} />
+              <ul className={CARD}>
+                {KIT_STEPS.filter((id) => id !== "export").map((id) => (
+                  <li key={id} className="border-b border-rule last:border-b-0">
+                    <button onClick={() => setStep(id)} className="flex w-full items-center justify-between gap-4 px-4 py-2.5 text-left hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-cream">
+                      <span className="font-semibold text-cream">{stepName[id]}</span>
+                      <span className={`text-[13px] ${TONE[status[id].tone]}`}>{status[id].text}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className={`${CARD} flex flex-wrap items-center gap-4 px-4 py-3.5`}>
+                <div className="min-w-[220px] flex-1">
+                  <div className="font-semibold text-cream">{t.acceptTitle}</div>
+                  <div className="text-[13px] leading-[18px] text-engrave">{t.acceptHint}</div>
+                </div>
+                {acceptButton}
+              </div>
+              <span title={t.artistIdsHint(kitArtists(meta, kitInput.people))}>
+                <Checkbox checked={!!meta.launchKit?.includeArtistIds} onChange={(on) => setKitIncludeArtistIds(project.path, on)}>
+                  {t.includeArtistIds}
+                </Checkbox>
+              </span>
+              {!settings.outputFolder && (
+                <div className={`${CARD} flex flex-wrap items-center gap-3.5 px-4 py-3`}>
+                  <StatusDot color="var(--color-warn)" glow={false} />
+                  <span className="min-w-[220px] flex-1 text-sm text-body">{t.noExportFolder}</span>
+                  <button onClick={() => setView("settings", "export")} className={btnSm}>
+                    {t.chooseFolder}
+                  </button>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-body">
+                {suggestions.length > 0 && (
+                  <button onClick={() => setKitEdits(project.path, Object.fromEntries(suggestions.map((f) => [f.id, f.review!.suggestion!])))} className={btnSm}>
+                    {t.useSuggestions(suggestions.length)}
+                  </button>
+                )}
+                {Object.keys(edits).length > 0 && (
+                  <span title={t.resetConfirm}>
+                    <ConfirmButton label={t.resetAll} confirmLabel={t.clickAgain} onConfirm={() => setKitEdits(project.path, null)} className="underline underline-offset-2 hover:text-cream" />
+                  </span>
+                )}
+                <span title={t.blankConfirm}>
+                  <ConfirmButton
+                    label={t.startBlank}
+                    confirmLabel={t.clickAgain}
+                    onConfirm={() => setKitEdits(project.path, Object.fromEntries(fields.filter((f) => f.kind !== "multiline").map((f) => [f.id, ""])))}
+                    className="underline underline-offset-2 hover:text-cream"
+                  />
+                </span>
+              </div>
+            </>
+          )}
+
+          <footer className="flex items-center justify-between gap-3 border-t border-rule pt-4">
+            {prev ? (
+              <button onClick={() => setStep(prev)} className={btn}>
+                {t.back}
+              </button>
+            ) : (
+              <span />
+            )}
+            {next ? (
+              // On Shorts the main action is the render, so Next stays neutral.
+              <button onClick={() => setStep(next)} className={step === "shorts" ? btn : btnPrimary}>
+                {t.next(stepName[next])} <ChevronRight size={15} aria-hidden />
+              </button>
+            ) : (
+              <button onClick={handleExport} disabled={demoMode || exportState.status === "running" || loading} title={demoMode ? t.exportOffDemo : loading ? t.waitAnalysis : t.exportWhere} className={btnPrimary}>
+                {exportState.status === "running" ? t.exporting : t.exportKit}
+              </button>
+            )}
+          </footer>
         </div>
       </div>
+      {guide && <KitExportedDialog {...guide} onClose={() => setGuide(null)} />}
     </div>
   );
 }
 
+const CARD = "rounded border border-rule bg-panel shadow-plate";
+const TONE = { warn: "text-warn", ok: "text-ok", idle: "text-engrave" };
+const TH = "border-b border-rule-strong px-2.5 py-2.5 text-left font-mono text-[10.5px] font-normal uppercase tracking-[0.14em] text-engrave";
+const TD = "border-b border-rule px-2.5 py-2.5 align-middle";
+
+function StepHead({ title, sub, action }: { title: string; sub?: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="font-display text-[26px] font-semibold uppercase leading-[30px] tracking-[0.01em] text-cream">{title}</h2>
+        {sub && <div className="mt-1 text-sm text-body">{sub}</div>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+/** One form step: the fields nobody answered yet as inputs, the rest as a
+ * table of value and where it came from, each row opening to edit. */
+function FieldsStep({ path, list, release, edits, action }: { path: string; list: KitField[]; release: Album | undefined; edits: Partial<Record<KitFieldId, string>>; action: React.ReactNode }) {
+  const setKitEdit = useAppStore((s) => s.setKitEdit);
+  // A field stays in "Needs you" once you start answering it there.
+  const [pinned, setPinned] = useState<Set<KitFieldId>>(() => new Set());
+  const [open, setOpen] = useState(() => new Set(list.filter((f) => !needsAnswer(f) && (f.check || (f.review && !f.review.stale && f.review.verdict !== "ok"))).map((f) => f.id)));
+  const t = tr(T);
+  const needs = list.filter((f) => pinned.has(f.id) || needsAnswer(f));
+  const filled = list.filter((f) => !needs.includes(f));
+  const left = needs.filter(needsAnswer).length;
+  const others = release ? release.trackPaths.filter((p) => p !== path) : [];
+
+  const useForAll = (f: KitField) => {
+    const app = () => useAppStore.getState();
+    const before = others.map((p) => [p, app().workspace.songs[p]?.launchKit?.edits?.[f.id]] as const);
+    others.forEach((p) => app().setKitEdit(p, f.id, f.value));
+    useToast.getState().show(t.usedForAll(f.label, others.length), () => before.forEach(([p, v]) => app().setKitEdit(p, f.id, v)));
+  };
+  const forAll = (f: KitField) =>
+    release && others.length > 0 && canShareAnswer(f) ? (
+      <button onClick={() => useForAll(f)} className="mt-2 rounded text-left text-[13px] text-body underline underline-offset-2 hover:text-cream focus-visible:outline-2 focus-visible:outline-cream">
+        {t.useForAll(others.length + 1, release.title)}
+      </button>
+    ) : null;
+
+  return (
+    <>
+      {needs.length > 0 && (
+        <section className="flex flex-col gap-2.5">
+          <StepHead title={t.needsYou} sub={<span className={left ? "text-warn" : "text-ok"}>{left ? t.fieldsLeft(left) : t.allAnswered}</span>} />
+          <div className={`${CARD} flex flex-col gap-5 p-4`}>
+            {needs.map((f) => (
+              <div key={f.id}>
+                <FieldRow
+                  field={f}
+                  onChange={(v) => {
+                    if (!pinned.has(f.id)) setPinned(new Set(pinned).add(f.id));
+                    setKitEdit(path, f.id, v);
+                  }}
+                />
+                {forAll(f)}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {filled.length > 0 && (
+        <section className="flex flex-col gap-2.5">
+          <StepHead title={t.filledIn} action={action} />
+          <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                <th scope="col" className={`${TH} w-[19%]`}>
+                  {t.colField}
+                </th>
+                <th scope="col" className={`${TH} w-[25%]`}>
+                  {t.colValue}
+                </th>
+                <th scope="col" className={TH}>
+                  {t.colSource}
+                </th>
+                <th className={`${TH} w-[120px]`} />
+              </tr>
+            </thead>
+            <tbody>
+              {filled.map((f) => {
+                const owned = releaseOwned(f.id, release, edits);
+                const isOpen = open.has(f.id) && !owned;
+                return (
+                  <Fragment key={f.id}>
+                    <tr>
+                      <th scope="row" className={`${TD} text-left font-normal text-engrave`}>
+                        {f.label}
+                      </th>
+                      <td className={`${TD} truncate font-semibold text-cream`} title={f.value}>
+                        {f.value || <span className="font-normal text-engrave">{t.none}</span>}
+                      </td>
+                      <td className={`${TD} text-[13px] text-engrave`}>
+                        {owned && release ? (
+                          <span>
+                            <span className="text-cream">{t.srcRelease}</span>, {t.setOnce(release.title)}
+                          </span>
+                        ) : (
+                          <span className="flex min-w-0 items-center gap-2">
+                            <SourceBadge source={f.source} />
+                            <span className="min-w-0 truncate" title={f.note}>
+                              {f.note}
+                            </span>
+                          </span>
+                        )}
+                      </td>
+                      <td className={TD}>
+                        <span className="flex justify-end">
+                        {owned && release ? (
+                          <button onClick={() => openReleaseTab(release.id, "details", true)} className="rounded text-[13px] text-body underline underline-offset-2 hover:text-cream focus-visible:outline-2 focus-visible:outline-cream">
+                            {t.onTheRelease}
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => setOpen((cur) => {
+                              const set = new Set(cur);
+                              if (!set.delete(f.id)) set.add(f.id);
+                              return set;
+                            })}
+                            aria-label={t.editField(f.label)}
+                            aria-expanded={isOpen}
+                            className={`${btnSm} !px-2`}
+                          >
+                            <Pencil size={14} aria-hidden />
+                          </button>
+                        )}
+                        </span>
+                      </td>
+                    </tr>
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={4} className="border-b border-rule bg-panel px-4 py-3">
+                          <FieldRow field={f} onChange={(v) => setKitEdit(path, f.id, v)} bare />
+                          {forAll(f)}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  );
+}
 
 /** Draft copy with Gemini, then check every field. Off without a key. */
 function AiPanel({ path, input, fields }: { path: string; input: KitInput; fields: KitField[] }) {
@@ -756,7 +1132,7 @@ function AiPanel({ path, input, fields }: { path: string; input: KitInput; field
   const t = tr(T);
   if (!aiStatus?.configured) {
     return (
-      <div className="flex items-center gap-3 rounded-lg border border-dashed border-rule-strong bg-panel p-4 text-sm">
+      <div className="flex items-center gap-3 rounded border border-dashed border-rule-strong px-4 py-3 text-sm">
         <Sparkles size={16} className="shrink-0 text-body" />
         <span className="flex-1 text-body">{t.aiOff}</span>
         <button onClick={() => setView("settings", "ai")} className={btn}>
@@ -826,7 +1202,7 @@ function AiPanel({ path, input, fields }: { path: string; input: KitInput; field
             t.noProblems;
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-dashed border-rule-strong bg-panel p-4">
+    <div className="flex flex-col gap-3 rounded border border-dashed border-rule-strong p-4">
       <div className="flex items-center gap-2">
         <Sparkles size={15} className="text-body" />
         <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-engrave">
@@ -834,7 +1210,7 @@ function AiPanel({ path, input, fields }: { path: string; input: KitInput; field
         </span>
       </div>
       <div className="flex flex-wrap gap-2">
-        <button onClick={() => run(true)} disabled={!!running} className={btnPrimary}>
+        <button onClick={() => run(true)} disabled={!!running} className={btn}>
           <Sparkles size={14} /> {running === "draft" ? t.writing : t.writeCopy}
         </button>
         <button
@@ -857,12 +1233,12 @@ function AiPanel({ path, input, fields }: { path: string; input: KitInput; field
           <button onClick={() => setOverwriteArmed(false)} className="text-body hover:text-cream">
             {t.cancel}
           </button>
-          <button onClick={() => void run(true)} className={btnPrimary}>
+          <button onClick={() => void run(true)} className={btnSm}>
             {t.writeAnyway}
           </button>
         </div>
       )}
-      <div className={`text-xs ${summary.verified ? "text-emerald-300" : summary.state === "checked" ? "text-amber-300" : "text-engrave"}`}>
+      <div className={`text-xs ${summary.verified ? "text-ok" : summary.state === "checked" ? "text-warn" : "text-engrave"}`}>
         {line}
         {reviewedAt && <span className="text-engrave">{t.checkedAgo(formatRelative(reviewedAt))}</span>}
       </div>
@@ -1109,7 +1485,6 @@ function Snippets({
         })}
       </div>
       {!demoMode && <audio ref={audio} src={api.audioSrc(render.path)} preload="none" />}
-      <div className="text-[11px] text-engrave">{t.snippetsHelp}</div>
     </div>
   );
 }
@@ -1120,7 +1495,7 @@ function MasterPicker({ renders, value, current, onChange }: { renders: FileEntr
   const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
   const picked = value && renders.some((r) => r.path === value) ? value : "";
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-rule pb-3 text-xs" title={t.masterHint}>
+    <div className="flex flex-wrap items-center gap-3 text-[13px]" title={t.masterHint}>
       <span className="font-medium text-body">{t.masterLabel}</span>
       <select
         value={picked}
@@ -1153,7 +1528,7 @@ function PreSaveInput({ value, onChange }: { value: string; onChange: (url: stri
     setText(null);
   };
   return (
-    <label className="mt-3 flex flex-col gap-1 border-t border-rule pt-3 text-xs">
+    <label className="flex flex-col gap-1.5 text-[13px]">
       <span className="flex items-center gap-2">
         <span className="font-medium text-body">{t.preSave}</span>
         <span className="min-w-0 flex-1 truncate text-[11px] text-engrave">{valid ? t.preSaveHint : t.preSaveInvalid}</span>
@@ -1251,14 +1626,14 @@ function KitExportedDialog({ guide, lang, dir, onClose }: { guide: KitGuide; lan
 function CaptionLanguage({ value, own, onChange }: { value: KitLang; own: boolean; onChange: (lang: KitLang) => void }) {
   const t = tr(T);
   return (
-    <div className="mb-2 flex items-center gap-2 text-xs text-engrave" role="group" aria-label={t.captionLanguage}>
+    <div className="flex flex-wrap items-center gap-2 text-[13px] text-engrave" role="group" aria-label={t.captionLanguage}>
       <span>{t.captionsIn}</span>
       {(["fr", "en"] as const).map((l) => (
         <button
           key={l}
           onClick={() => onChange(l)}
           aria-pressed={value === l}
-          className={`rounded px-2 py-0.5 ${value === l ? "bg-cream text-chassis" : "border border-rule text-body hover:bg-raised"}`}
+          className={`rounded-[3px] px-3 py-1.5 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream ${value === l ? "bg-cream text-chassis" : "bg-well text-body hover:text-cream"}`}
         >
           {l === "fr" ? "Français" : "English"}
         </button>
@@ -1266,29 +1641,4 @@ function CaptionLanguage({ value, own, onChange }: { value: KitLang; own: boolea
       <span>{own ? t.forThisKit : t.fromSettings}</span>
     </div>
   );
-}
-
-/** Scrolls a field into view, bounces it once (a highlight only with reduced
- * motion) and moves keyboard focus to its input. The ring stays until focus
- * leaves the field. */
-export function focusField(row: HTMLElement) {
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  document.querySelectorAll(".kit-attention").forEach((el) => el.classList.remove("kit-attention", "kit-bounce"));
-  row.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
-  // The answer box first (not the Copy/Reset buttons), else a choice
-  // button, else the row itself (a project-level check).
-  const target =
-    row.querySelector<HTMLElement>("input, textarea, select") ?? row.querySelector<HTMLElement>("button:not([title])") ?? row;
-  target.focus({ preventScroll: true });
-  row.classList.add("kit-attention");
-  if (!reduced) {
-    row.classList.add("kit-bounce");
-    row.addEventListener("animationend", () => row.classList.remove("kit-bounce"), { once: true });
-  }
-  const clear = (e: FocusEvent) => {
-    if (row.contains(e.relatedTarget as Node | null)) return;
-    row.classList.remove("kit-attention", "kit-bounce");
-    row.removeEventListener("focusout", clear);
-  };
-  row.addEventListener("focusout", clear);
 }
