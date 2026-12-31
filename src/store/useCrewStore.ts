@@ -174,8 +174,10 @@ let forceNextSync = false;
 let selfWriting = 0;
 /** Someone else changed the workspace while a cycle ran. */
 let changedDuringCycle = false;
-/** The crew server has no songs.mixdown_fresh column yet (see send()). */
-let noFreshColumn = false;
+/** Song columns newer than the first crew server. One the server refuses
+ * (its migration not pushed yet) is left out from then on (see send()). */
+const NEWER_SONG_COLUMNS = ["mixdown_fresh", "kit_assignees"] as const;
+const missingColumns = new Set<string>();
 /** Crews I'm no longer in, found while the real workspace wasn't loaded
  * (sample data, read-only): forgotten once it is. */
 const pendingForget = new Set<string>();
@@ -570,21 +572,20 @@ export const useCrewStore = create<CrewState>((set, get) => {
     return out;
   }
 
-  /** One upsert. A crew server from before the mixdown_fresh column
+  /** One upsert. A crew server from before one of the newer song columns
    * (its migration not pushed yet) refuses the unknown column: send
    * without it from then on, so sharing never stops over it. */
   async function send<T extends { id: string }>(table: "songs" | "releases", rows: T[], opts: { onConflict: string; ignoreDuplicates?: boolean }) {
     const strip = (list: T[]): T[] =>
-      table === "songs" && noFreshColumn
-        ? list.map((r) => {
-            const { mixdown_fresh: _f, ...rest } = r as T & { mixdown_fresh?: unknown };
-            return rest as T;
-          })
+      table === "songs" && missingColumns.size
+        ? list.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !missingColumns.has(k))) as T)
         : list;
-    const res = await supabase!.from(table).upsert(strip(rows), opts);
-    if (res.error && table === "songs" && !noFreshColumn && /mixdown_fresh/.test(res.error.message ?? "")) {
-      noFreshColumn = true;
-      return supabase!.from(table).upsert(strip(rows), opts);
+    let res = await supabase!.from(table).upsert(strip(rows), opts);
+    for (let i = 0; i < NEWER_SONG_COLUMNS.length && res.error && table === "songs"; i++) {
+      const refused = NEWER_SONG_COLUMNS.find((c) => !missingColumns.has(c) && (res.error?.message ?? "").includes(c));
+      if (!refused) break;
+      missingColumns.add(refused);
+      res = await supabase!.from(table).upsert(strip(rows), opts);
     }
     return res;
   }

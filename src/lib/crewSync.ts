@@ -1,4 +1,5 @@
 import type { Album, AlbumKind, CrewCredit, CrewMemberRow, CrewReleaseRow, CrewSongRow, CrewSummary, ProjectInfo, SongMeta, SongStatus, StageConflict, Workspace } from "../types";
+import { assigneesPayload, sameAssignees } from "./kitAssign";
 import { cleanTitle } from "./launchKit";
 import { datedRelease } from "./releaseDates";
 import { isKitAccepted } from "./kitState";
@@ -159,6 +160,7 @@ export function sharedSongPayload(
     has_mixdown: project.renders.length > 0,
     mixdown_fresh: project.renders.length > 0 ? renderFreshness(project) === "fresh" : null,
     kit_accepted: isKitAccepted(project, meta, ws.albums),
+    kit_assignees: assigneesPayload(meta.launchKit?.assignees),
     last_saved_at: lastSaveMs(project) > 0 ? iso(lastSaveMs(project)) : null,
   };
 }
@@ -417,6 +419,7 @@ export function songRowMatches(p: Omit<SharedSongPayload, "stage">, row: CrewSon
     // A server without the column (before its migration) never reports it.
     (!("mixdown_fresh" in row) || (p.mixdown_fresh ?? null) === (row.mixdown_fresh ?? null)) &&
     p.kit_accepted === row.kit_accepted &&
+    (!("kit_assignees" in row) || sameAssignees(p.kit_assignees, row.kit_assignees)) &&
     sameTime(p.last_saved_at, row.last_saved_at)
   );
 }

@@ -253,10 +253,26 @@ describe("what a shared song sends (allow-list)", () => {
   } as unknown as ProjectInfo;
   const meta = { shared: true, shareId: "s1", notes: "private lyric", tags: ["dark"], key: "Am", bandlabUrl: "https://www.bandlab.com/track/private-sketch" };
 
+  it("sends who was given a kit step as ids only, and nothing when nobody was", () => {
+    const milo = "b0000000-0000-0000-0000-000000000002";
+    const [none] = sharedPayloads([p], ws({ [p.path]: meta }), scope);
+    expect(none.kit_assignees).toBeNull();
+    const given = { ...meta, launchKit: { assignees: { cover: milo, bogus: "Milo", captions: "not an id" } } };
+    const [payload] = sharedPayloads([p], ws({ [p.path]: given }), scope);
+    expect(payload.kit_assignees).toEqual({ cover: milo });
+    // A server from before the column never reports it: nothing to resend.
+    const { stage: _s, ...rest } = payload;
+    const server = { ...payload, owner_id: "u1", stage_updated_at: "" } as CrewSongRow;
+    const { kit_assignees: _k, ...older } = server;
+    expect(songRowMatches(rest, older as CrewSongRow)).toBe(true);
+    expect(songRowMatches(rest, server)).toBe(true);
+    expect(songRowMatches(rest, { ...server, kit_assignees: null })).toBe(false);
+  });
+
   it("sends exactly the listed fields, never notes, paths, samples or track names", () => {
     const [payload] = sharedPayloads([p], ws({ [p.path]: meta }), scope);
     expect(Object.keys(payload).sort()).toEqual(
-      ["bpm", "credits", "crew_id", "has_mixdown", "id", "kit_accepted", "last_saved_at", "mixdown_fresh", "musical_key", "release_date", "stage", "tags", "title"].sort(),
+      ["bpm", "credits", "crew_id", "has_mixdown", "id", "kit_accepted", "kit_assignees", "last_saved_at", "mixdown_fresh", "musical_key", "release_date", "stage", "tags", "title"].sort(),
     );
     const all = JSON.stringify(payload);
     for (const leak of ["private lyric", "/Users/", "SomePack", "kick.wav", "bandlab.com"]) expect(all).not.toContain(leak);
