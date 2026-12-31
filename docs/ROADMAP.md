@@ -18,10 +18,18 @@
   - **#250:** the scan no longer loses songs in a nested tree. A folder named `Backup`, `User Library` or `Templates` ANYWHERE above a song used to take it out of the library without a word; FL, Ableton and REAPER mixdowns in a `Rendered/` folder now count; the export folder is read six levels deep instead of three; samples are looked for five levels inside the song's folder instead of three.
   - **#251:** the Leftovers screen finds orphaned folders below the first level. It could only ever see direct children of a linked folder, so it found nothing for anyone whose folders are nested — the case it exists for. A security review of the fix caught it offering a LIVE song's vocal takes for deletion when the project sat in a subfolder; that and three more holes are closed, each with a test.
   - **#252:** `.mcp.json` pins the Supabase MCP server to Hivo's own project.
+- **On `main`, not released yet (2026-12-31): the V2 redesign** (#284-#296, from the Claude Design handoff; nothing tagged). Every screen was rebuilt on the same model and the same data:
+  - **A new menu** (Home, Songs, Releases, Launch Kit, Crew; then Inbox, Digger, People, Cleanup, Insights; then Settings, Feedback) with one search field for songs, releases and people. The shared tab bar is gone.
+  - **Home** says what needs you for the next dated release first; **Songs** is one page with List / Board / Table, one row of filters, a drawer and a full song page; **Releases** has List / Dates and a release page with Tracks, a run sheet of four posts and Details; **Launch Kit** is a hub and a kit in seven steps; **Settings** is six pages; **Crew** is one frame for its four pages; the **phone app** has Capture / Library and a bottom dock.
+  - **New with it:** attach the final cover (checked: JPG or PNG, RGB, square, 3000 px or more), who does each kit step in a crew (shown on the crew card; migration `20261231000000_kit_assignees.sql` pushed 2026-12-31), a prod added on the phone from a YouTube link, and "Send to phone" for a kit's shorts and captions (shared from the phone through Android's share sheet; Hivo still never posts).
+  - **Checked by tests and builds only** (desktop, website, phone, Rust, database, the phone-sync end-to-end script). Not yet seen: the app inside Tauri (the cover picker, real folders, a render), the French on screen, the phone app on a device (share sheet, a YouTube link shared from YouTube), two real crew accounts. Do that pass before tagging.
+  - The design system artifact was re-synced from `main@d524a62`.
 - **Owner actions outstanding:**
   - the 0.8.3 AAB has to be uploaded to Google Play by hand (the workflow only drafts internal-testing uploads);
   - **`VITE_OPERATOR_NAME`** (and optionally `VITE_OPERATOR_ADDRESS`) and **`VITE_CONTACT_EMAIL`** in Vercel. The privacy policy falls back to "made and run by its developer, an individual", so an unset value looks fine on the page and cannot be checked from the repo. It is a GDPR obligation;
   - recheck Play's Data safety answers for the phone mini player (an embedded third-party player).
+  - **redeploy the website** before the next release: the live privacy policy does not yet say what "Send to phone" copies to the phone or that kit step assignments are shared with the crew (checked on the live page 2026-12-31; the text is on `main` in `web/src/privacyCopy.ts`);
+  - a device pass of the V2 redesign (list above) before any tag.
 
 ---
 
@@ -248,6 +256,7 @@ Every song is in exactly one stage: **Creation** (rough beat and lyrics), **Prod
 **Phase 1c: design identity**
 - [x] A visual identity for the crew (System 02, Hivo brand)
 - [x] Applied across the app and the website
+- [x] V2 redesign from the Claude Design handoff: all ten areas (#284-#291) and four of its new features (#292-#295), on `main` 2026-12-31, not released
 
 **Phase 1d: shipping**
 - [x] Signed in-app updates, website downloads
@@ -276,6 +285,11 @@ What's left of the November 2026 plan (the plan itself is in git history; parts 
 | **C3 per-distributor formats** | M per distributor | `src/lib/distributors.ts`: per distributor the fields, order, limits (title length, genres list, ISRC/UPC rules) and the file layout; the Launch Kit export gets a distributor picker; checks warn on a field that breaks a limit. Generic stays the default. | Needs the owner's answer first (below). |
 
 **Open question:** which distributors does the crew actually use (DistroKid, TuneCore, CD Baby, Amuse, Spinnup, Believe, Ditto, other)? Nothing starts on C3 before the list.
+
+**Left from the V2 redesign handoff (2026-12-31):**
+- **A pass on real hardware before tagging**: the desktop app inside Tauri, French on screen, the phone app on a device, two crew accounts. Everything so far was checked by tests and builds.
+- **Drawn in the handoff, not built:** the distributor package on the Export step (it is C3, waiting on the distributor list); "Start the 8 others" on the Launch Kit hub; "Start a song" from a saved prod with no matching beat on this computer.
+- **The website** has to be redeployed for the privacy text (owner action, section 1).
 
 **Left from the December 2026 cleanup:**
 - **Three moderate advisories stay in the phone app's build tooling** (`minimatch` 10, through `@expo/fingerprint`): npm's only fix is Expo 52, a downgrade. They go when Expo moves to `minimatch` 11.0.8 or later. CI now audits `mobile/` at the same level as the desktop and the website (high and above).
