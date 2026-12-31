@@ -31,6 +31,13 @@ pub const MAX_CHUNK_BYTES: usize = 393_216;
 pub const MAX_INBOX_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub const MAX_IDEAS_PER_PUSH: usize = 200;
 pub const MAX_TITLE_CHARS: usize = 200;
+/// `/v1/prods`: links per push and the longest link taken. Paired with
+/// `MAX_PRODS_PER_PUSH` / `MAX_PROD_URL_CHARS` in mobile/src/lib/prodLink.ts.
+pub const MAX_PRODS_PER_PUSH: usize = 50;
+pub const MAX_PROD_URL_CHARS: usize = 64;
+/// The only form of link `/v1/prods` takes (what `canonicalUrl` makes of a
+/// YouTube link on the phone and in src/lib/digger.ts).
+const WATCH_PREFIX: &str = "https://www.youtube.com/watch?v=";
 /// What was shared with an upload (BandLab's words and link); same as the
 /// phone's `MAX_SHARE_TEXT` (src/lib/shareMeta.ts).
 pub const MAX_SHARE_TEXT_CHARS: usize = 2000;
@@ -193,6 +200,10 @@ pub struct InboxItem {
     /// The durable copy of a memo linked to a beat or a prod.
     #[serde(default)]
     pub copied_to: Option<String>,
+    /// A YouTube link sent as a prod (`/v1/prods`): an idea-type item whose
+    /// text is the link, so a Hivo from before this field still lists it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 impl InboxItem {
@@ -210,6 +221,12 @@ impl InboxItem {
 struct IndexFile {
     #[serde(default)]
     items: Vec<InboxItem>,
+}
+
+/// `https://www.youtube.com/watch?v=<11 id characters>` and nothing else.
+fn watch_link(url: &str) -> bool {
+    url.len() <= MAX_PROD_URL_CHARS
+        && url.strip_prefix(WATCH_PREFIX).is_some_and(|id| id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
 }
 
 fn valid_id(s: &str) -> bool {
@@ -415,6 +432,12 @@ impl Inbox {
                 if items[p].item_type != ItemType::Idea {
                     return Err("bad request".to_string());
                 }
+                // A prod link only leaves through here (deleted on the phone): its
+                // link is never rewritten as an idea's text.
+                if items[p].link.is_some() && !deleted {
+                    results.push(json!({ "id": item_id, "status": status_word(items[p].status), "filedTo": items[p].filed_to }));
+                    continue;
+                }
                 let it = &items[p];
                 if it.status != Status::New {
                     results.push(json!({ "id": item_id, "status": status_word(it.status), "filedTo": it.filed_to }));
@@ -463,6 +486,7 @@ impl Inbox {
                 filed_at: None,
                 filed_as: None,
                 copied_to: None,
+                link: None,
             });
             changed = true;
             results.push(json!({ "id": item_id, "status": "stored", "filedTo": null }));
@@ -472,6 +496,100 @@ impl Inbox {
             self.persist()?;
         }
         Ok(json!({ "results": results }))
+    }
+
+    /// `/v1/prods`: YouTube links the phone wants in Saved prods. With a
+    /// beats folder (`beats`, from settings, the first is written to) the
+    /// lead file is written at once and the item is filed; without one, or
+    /// when the write fails, it waits in the inbox ("stored"). A link that
+    /// is already a saved prod, or already waiting, is answered
+    /// `duplicate: true` and nothing is added. A link that isn't the
+    /// canonical watch form is a bad request: the phone only sends those.
+    pub fn push_prods(&self, device_id: &str, phone_name: &str, body: &Value, now: i64, beats: &[PathBuf]) -> Answer {
+        let list = body.get("prods").and_then(Value::as_array).ok_or("bad request")?;
+        if list.len() > MAX_PRODS_PER_PUSH {
+            return Err("too big".to_string());
+        }
+        let mut items = lock(&self.items);
+        let mut results = Vec::new();
+        let mut changed = false;
+        for raw in list {
+            let item_id = raw.get("id").and_then(Value::as_str).filter(|s| valid_id(s)).ok_or("bad request")?;
+            let url = raw.get("url").and_then(Value::as_str).filter(|u| watch_link(u)).ok_or("bad request")?;
+            let title = clip_line(raw.get("title").and_then(Value::as_str).unwrap_or(""), MAX_TITLE_CHARS);
+            let id = format!("{device_id}.{item_id}");
+            // Sent before (the answer was lost): the same answer, nothing twice.
+            if let Some(it) = items.iter().find(|i| i.id == id) {
+                if it.link.as_deref() != Some(url) {
+                    return Err("bad request".to_string());
+                }
+                results.push(json!({ "id": item_id, "status": status_word(it.status), "filedTo": it.filed_to }));
+                continue;
+            }
+            let prod = format!("prod:{}", crate::leads::lead_hash(url));
+            if beats.iter().any(|f| crate::leads::has_lead(f, url)) {
+                results.push(json!({ "id": item_id, "status": "filed", "filedTo": prod, "duplicate": true }));
+                continue;
+            }
+            if items.iter().any(|i| i.status == Status::New && i.link.as_deref() == Some(url)) {
+                results.push(json!({ "id": item_id, "status": "stored", "filedTo": null, "duplicate": true }));
+                continue;
+            }
+            let saved = beats.first().and_then(|f| crate::leads::write_phone_lead(f, url, &title).ok());
+            self.make_room(&mut items);
+            items.push(InboxItem {
+                id,
+                item_id: item_id.to_string(),
+                device_id: device_id.to_string(),
+                phone_name: phone_name.to_string(),
+                item_type: ItemType::Idea,
+                title,
+                text: url.to_string(),
+                target: None,
+                created_at: raw.get("createdAt").and_then(Value::as_i64).unwrap_or(now),
+                updated_at: now,
+                received_at: Some(now),
+                duration_ms: None,
+                file_count: 0,
+                files: Vec::new(),
+                status: if saved.is_some() { Status::Filed } else { Status::New },
+                filed_to: saved.as_ref().map(|_| prod.clone()),
+                filed_at: saved.as_ref().map(|_| now),
+                filed_as: saved.as_ref().map(|_| "prod".to_string()),
+                copied_to: saved.as_ref().map(|p| p.to_string_lossy().to_string()),
+                link: Some(url.to_string()),
+            });
+            changed = true;
+            results.push(json!({ "id": item_id, "status": if saved.is_some() { "filed" } else { "stored" }, "filedTo": saved.as_ref().map(|_| prod.clone()) }));
+        }
+        if changed {
+            drop(items);
+            self.persist()?;
+        }
+        Ok(json!({ "results": results }))
+    }
+
+    /// "Save to prods" on a link that waited in the inbox: writes its lead
+    /// into `folder` (a beats folder from settings) and files the item to
+    /// it. Already a saved prod: filed to that one, nothing written twice.
+    /// Returns the lead file.
+    pub fn save_prod(&self, id: &str, folder: &Path) -> Result<String, String> {
+        let item = self.get_ready(id)?;
+        let url = item.link.clone().filter(|u| watch_link(u)).ok_or_else(|| String::from(app_err("inbox.notLink", "That item isn't a YouTube link.")))?;
+        let prod = format!("prod:{}", crate::leads::lead_hash(&url));
+        if item.status == Status::Filed {
+            return Ok(item.copied_to.unwrap_or_default());
+        }
+        self.filing(id, &prod, "prod", None, || crate::leads::write_phone_lead(folder, &url, &item.title)).and_then(|path| {
+            let path = path.to_string_lossy().to_string();
+            let mut items = lock(&self.items);
+            if let Some(it) = items.iter_mut().find(|i| i.id == id) {
+                it.copied_to = Some(path.clone());
+            }
+            drop(items);
+            self.persist()?;
+            Ok(path)
+        })
     }
 
     /// `/v1/upload/start`: creates or resumes one file of an item.
@@ -539,6 +657,7 @@ impl Inbox {
                     filed_at: None,
                     filed_as: None,
                     copied_to: None,
+                    link: None,
                 });
                 items.len() - 1
             }
@@ -1253,6 +1372,114 @@ mod tests {
         assert!(start(&inbox, "two-more", "sketch", 0, 1, "a.wav", per).is_ok());
         let ids: Vec<String> = lock(&inbox.items).iter().map(|i| i.id.clone()).collect();
         assert!(ids.contains(&"dev.s1".to_string()) && !ids.contains(&"dev.s2".to_string()));
+    }
+
+    const LINK: &str = "https://www.youtube.com/watch?v=aBcD1234xyz";
+
+    #[test]
+    fn a_prod_link_is_saved_as_a_lead_when_a_beats_folder_is_set() {
+        let d = temp("prods-saved");
+        let beats = d.0.join("beats");
+        fs::create_dir_all(&beats).unwrap();
+        let inbox = Inbox::open(d.0.join("inbox"));
+        let push = |prods: Value| inbox.push_prods("dev", "Pixel", &json!({ "prods": prods }), 50, std::slice::from_ref(&beats));
+        let r = push(json!([{ "id": "p1", "url": LINK, "title": "Midnight keys type beat", "createdAt": 5 }])).unwrap();
+        let hash = crate::leads::lead_hash(LINK);
+        assert_eq!(r["results"][0], json!({ "id": "p1", "status": "filed", "filedTo": format!("prod:{hash}") }));
+        let item = inbox.list()[0].item.clone();
+        assert_eq!((item.item_type, item.status, item.link.as_deref(), item.text.as_str()), (ItemType::Idea, Status::Filed, Some(LINK), LINK));
+        let file = PathBuf::from(item.copied_to.unwrap());
+        assert!(file.starts_with(beats.join("_leads")));
+        let lead = crate::leads::parse_lead(&fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!((lead.title.as_str(), lead.url.as_str()), ("Midnight keys type beat", LINK));
+
+        // The answer was lost and the phone sends it again: same answer, one file.
+        let again = push(json!([{ "id": "p1", "url": LINK, "title": "Midnight keys type beat" }])).unwrap();
+        assert_eq!(again["results"][0]["status"], "filed");
+        // The same video under another id: already a saved prod, nothing added.
+        let dup = push(json!([{ "id": "p2", "url": LINK, "title": "Other name" }])).unwrap();
+        assert_eq!(dup["results"][0], json!({ "id": "p2", "status": "filed", "filedTo": format!("prod:{hash}"), "duplicate": true }));
+        assert_eq!(inbox.list().len(), 1);
+        assert_eq!(fs::read_dir(beats.join("_leads")).unwrap().count(), 1);
+        assert_eq!(crate::leads::parse_lead(&fs::read_to_string(&file).unwrap()).unwrap().title, "Midnight keys type beat", "a duplicate never renames the saved prod");
+    }
+
+    #[test]
+    fn a_prod_link_waits_without_a_beats_folder_then_saves() {
+        let d = temp("prods-wait");
+        let inbox = Inbox::open(d.0.join("inbox"));
+        let r = inbox.push_prods("dev", "Pixel", &json!({ "prods": [{ "id": "p1", "url": LINK, "title": "" }] }), 50, &[]).unwrap();
+        assert_eq!(r["results"][0], json!({ "id": "p1", "status": "stored", "filedTo": null }));
+        assert_eq!(inbox.list()[0].item.status, Status::New);
+        // Sent again from another phone while it waits: not twice.
+        let dup = inbox.push_prods("dev2", "Tab", &json!({ "prods": [{ "id": "q1", "url": LINK }] }), 60, &[]).unwrap();
+        assert_eq!(dup["results"][0]["duplicate"], true);
+        assert_eq!(inbox.list().len(), 1);
+        // An idea push never turns the link into plain text.
+        inbox.push_ideas("dev", "Pixel", &json!({ "ideas": [{ "id": "p1", "title": "x", "text": "y", "updatedAt": 999 }] }), 70).unwrap();
+        assert_eq!(inbox.list()[0].item.text, LINK);
+
+        // "Save to prods" once a beats folder exists.
+        let beats = d.0.join("beats");
+        fs::create_dir_all(&beats).unwrap();
+        let file = inbox.save_prod("dev.p1", &beats).unwrap();
+        assert!(Path::new(&file).is_file());
+        let item = inbox.list()[0].item.clone();
+        assert_eq!((item.status, item.filed_as.as_deref(), item.copied_to.as_deref()), (Status::Filed, Some("prod"), Some(file.as_str())));
+        assert_eq!(item.filed_to, Some(format!("prod:{}", crate::leads::lead_hash(LINK))));
+        // No title from the phone: the lead reads back without one.
+        assert_eq!(crate::leads::parse_lead(&fs::read_to_string(&file).unwrap()).unwrap().title, "");
+        // Asked twice: the same file, nothing new.
+        assert_eq!(inbox.save_prod("dev.p1", &beats).unwrap(), file);
+        assert_eq!(fs::read_dir(beats.join("_leads")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_failed_lead_write_leaves_the_link_waiting() {
+        let d = temp("prods-fail");
+        // The "beats folder" is a file: `_leads` can't be made in it.
+        let not_a_folder = d.0.join("beats");
+        fs::write(&not_a_folder, b"x").unwrap();
+        let inbox = Inbox::open(d.0.join("inbox"));
+        let r = inbox.push_prods("dev", "Pixel", &json!({ "prods": [{ "id": "p1", "url": LINK }] }), 50, std::slice::from_ref(&not_a_folder)).unwrap();
+        assert_eq!(r["results"][0]["status"], "stored");
+        assert!(inbox.save_prod("dev.p1", &not_a_folder).is_err());
+        assert_eq!(inbox.list()[0].item.status, Status::New, "a failed save puts it back");
+        // Deleted on the phone while it waits: gone from the inbox.
+        let del = inbox.push_ideas("dev", "Pixel", &json!({ "ideas": [{ "id": "p1", "deleted": true, "updatedAt": 99 }] }), 60).unwrap();
+        assert_eq!(del["results"][0]["status"], "deleted");
+        assert!(inbox.list().is_empty());
+    }
+
+    #[test]
+    fn only_canonical_youtube_links_and_sane_pushes_are_taken() {
+        let d = temp("prods-bad");
+        let inbox = Inbox::open(d.0.join("inbox"));
+        let push = |prods: Value| inbox.push_prods("dev", "Pixel", &json!({ "prods": prods }), 50, &[]);
+        for bad in [
+            "http://www.youtube.com/watch?v=aBcD1234xyz",
+            "https://youtu.be/aBcD1234xyz",
+            "https://www.youtube.com/watch?v=aBcD1234xyz&t=10",
+            "https://www.youtube.com/watch?v=short",
+            "https://example.com/watch?v=aBcD1234xyz",
+            "https://www.youtube.com/watch?v=aBcD1234xy/",
+            "",
+        ] {
+            assert_eq!(push(json!([{ "id": "p1", "url": bad }])), Err("bad request".to_string()), "{bad}");
+        }
+        assert_eq!(push(json!([{ "id": "../p", "url": LINK }])), Err("bad request".to_string()));
+        assert_eq!(inbox.push_prods("dev", "Pixel", &json!({}), 50, &[]), Err("bad request".to_string()));
+        let many: Vec<Value> = (0..=MAX_PRODS_PER_PUSH).map(|i| json!({ "id": format!("p{i}"), "url": LINK })).collect();
+        assert_eq!(push(json!(many)), Err("too big".to_string()));
+        assert!(inbox.list().is_empty());
+        // A title is cut to the limit, on one line.
+        let long = format!("line one\n{}", "x".repeat(MAX_TITLE_CHARS * 2));
+        push(json!([{ "id": "p1", "url": LINK, "title": long }])).unwrap();
+        let title = inbox.list()[0].item.title.clone();
+        assert!(title.chars().count() <= MAX_TITLE_CHARS && !title.contains('\n'));
+        // The same item id can't change its link.
+        assert_eq!(push(json!([{ "id": "p1", "url": "https://www.youtube.com/watch?v=zzzzzzzzzzz" }])), Err("bad request".to_string()));
+        assert!(inbox.save_prod("dev.nope", &d.0).is_err());
     }
 
     #[test]

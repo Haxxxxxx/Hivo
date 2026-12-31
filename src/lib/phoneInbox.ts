@@ -165,7 +165,10 @@ export function removeLoses(item: InboxItem): "only" | "kept" {
 
 /** "File elsewhere" (back to new, what was filed stays) makes sense for an
  * idea or a memo; a sketch filed as a song became that song. */
-export const canFileElsewhere = (item: InboxItem): boolean => item.status === "filed" && (item.itemType === "idea" || item.itemType === "memo");
+export const canFileElsewhere = (item: InboxItem): boolean => item.status === "filed" && !item.link && (item.itemType === "idea" || item.itemType === "memo");
+
+/** A YouTube link the phone sent to become a saved prod. */
+export const isProdLink = (item: InboxItem): boolean => item.itemType === "idea" && !!item.link;
 
 /** "2:05" from milliseconds. */
 export function duration(ms: number | null): string {

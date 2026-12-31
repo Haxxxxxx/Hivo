@@ -1,4 +1,5 @@
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
+import { p } from "../prodStrings";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { c } from "../captureStrings";
@@ -172,12 +173,12 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
             </View>
           );
           if (row.kind === "idea") {
-            const label = row.idea.title.trim() || row.idea.text.trim().split("\n")[0] || "…";
+            const label = row.idea.title.trim() || (row.idea.link ? p().untitled : row.idea.text.trim().split("\n")[0]) || "…";
             return (
               <Pressable onPress={() => onIdea(row.idea.id)} accessibilityRole="button" style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.raised }]}>
                 <Text style={styles.rowTitle} numberOfLines={1}>{label}</Text>
                 {status}
-                <Engrave style={styles.meta}>{[s().ideaLabel, row.idea.target?.title, when(row.idea.updatedAt, now, lg)].filter(Boolean).join(" · ")}</Engrave>
+                <Engrave style={styles.meta}>{[row.idea.link ? p().prodLabel : s().ideaLabel, row.idea.target?.title, when(row.idea.updatedAt, now, lg)].filter(Boolean).join(" · ")}</Engrave>
               </Pressable>
             );
           }

@@ -288,6 +288,7 @@ const EN: Record<string, Msg> = {
   "inbox.zipTooBig": () => "The zip unpacks to more than 2 GB of audio.",
   "inbox.notASong": () => "That isn't a song in a linked folder.",
   "inbox.badStatus": (p) => `Unknown status: ${s(p, "status")}`,
+  "inbox.notLink": () => "That item isn't a YouTube link.",
   "inbox.io": () => "A file from the phone inbox couldn't be copied.",
   "session.open": () => "The session window couldn't be opened.",
   // BandLab sketches
@@ -550,6 +551,7 @@ const FR: Record<string, Msg> = {
   "inbox.zipTooBig": () => "Le zip contient plus de 2 Go d'audio une fois décompressé.",
   "inbox.notASong": () => "Ce n'est pas un son d'un dossier lié.",
   "inbox.badStatus": (p) => `Statut inconnu${nb}: ${s(p, "status")}`,
+  "inbox.notLink": () => "Cet élément n'est pas un lien YouTube.",
   "inbox.io": () => "Un fichier de la boîte du téléphone n'a pas pu être copié.",
   "session.open": () => "La fenêtre de session n'a pas pu s'ouvrir.",
   "sketch.converted": (p) => `${s(p, "name")} converti en WAV pour FL Studio`,

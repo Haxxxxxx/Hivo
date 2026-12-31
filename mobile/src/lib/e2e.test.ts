@@ -11,6 +11,7 @@ import { completePairing } from "./handshake";
 import { parsePairingUrl } from "./pairing";
 import { createIdea, ideaPayload, parseIdeaResults } from "./ideas";
 import { MAX_CHUNK_BYTES, parseInboxStatuses, uploadItem, type OutItem } from "./outbox";
+import { applyLinkResults, linksToPush, pushLinks } from "./prodLink";
 
 const dir = process.env.HIVO_E2E_DIR;
 
@@ -79,6 +80,19 @@ describe.skipIf(!dir)("phone ↔ desktop, for real", () => {
       const idea = createIdea("idea1", Date.now(), { title: "Cold room", text: "lights off", target: { kind: "beat", id: "/b.wav", title: "Dark" } });
       expect(parseIdeaResults(await call("/v1/ideas", { ideas: [ideaPayload(idea)] }))).toEqual([{ id: "idea1", status: "stored", filedTo: null }]);
 
+      // A prod from a YouTube link: written into Saved prods (this server has a beats folder).
+      const prodUrl = "https://www.youtube.com/watch?v=aBcD1234xyz";
+      const links = [createIdea("prod1", Date.now(), { title: "Midnight keys type beat", text: prodUrl, link: prodUrl })];
+      const pushed = await pushLinks(call, links);
+      expect(pushed.outdated).toBe(false);
+      expect(pushed.results).toEqual([{ id: "prod1", status: "filed", filedTo: expect.stringMatching(/^prod:[0-9a-f]+$/) }]);
+      expect(linksToPush(applyLinkResults(links, pushed.sent, pushed.results))).toEqual([]);
+      // The same video again under another id: already saved, not written twice.
+      const again = (await call("/v1/prods", { prods: [{ id: "prod2", url: prodUrl, title: "Again" }] })) as { results: { status: string; duplicate?: boolean }[] };
+      expect(again.results[0]).toMatchObject({ status: "filed", duplicate: true });
+      // Anything but a canonical YouTube address is refused.
+      await expect(call("/v1/prods", { prods: [{ id: "prod3", url: "https://example.com/x" }] })).rejects.toBeInstanceOf(SyncError);
+
       const big = Uint8Array.from({ length: MAX_CHUNK_BYTES * 2 + 123 }, (_, i) => (i * 31) % 256);
       const small = new TextEncoder().encode("stems");
       const files: Record<string, Uint8Array> = { big, small };
@@ -128,6 +142,11 @@ describe.skipIf(!dir)("phone ↔ desktop, for real", () => {
     expect(sketch?.files.map((f) => f.name)).toEqual(["Night Run.mp3", "stems.zip"]);
     expect(new Uint8Array(readFileSync(sketch!.files[0].path))).toEqual(Uint8Array.from({ length: MAX_CHUNK_BYTES * 2 + 123 }, (_, i) => (i * 31) % 256));
     expect(list.some((x) => x.itemId === "idea1")).toBe(true);
+    // The link became one lead file in the beats folder, with the phone's title.
+    const prod = list.find((x) => x.itemId === "prod1") as unknown as { status: string; copiedTo: string; link: string };
+    expect(prod).toMatchObject({ status: "filed", link: "https://www.youtube.com/watch?v=aBcD1234xyz" });
+    expect(readFileSync(prod.copiedTo, "utf8")).toContain("Midnight keys type beat");
+    expect(list.some((x) => x.itemId === "prod2" || x.itemId === "prod3")).toBe(false);
     // The computer stored the new phone with its derived key, the thief not at all.
     const devices = JSON.parse(readFileSync(join(d, "devices.json"), "utf8")) as { id: string; derived: boolean; name: string | null }[];
     expect(devices.find((x) => x.id === pairedId)).toMatchObject({ derived: true, name: "E2E phone" });

@@ -51,6 +51,7 @@ import {
   type Idea,
   type IdeaTarget,
 } from "./lib/ideas";
+import { applyLinkResults, pushLinks } from "./lib/prodLink";
 import {
   applyOutStatuses,
   KEEP_SENT_MS,
@@ -277,6 +278,14 @@ const randomId = () => newId(getRandomBytes);
 export function addIdea(init: { title?: string; text?: string; target?: IdeaTarget | null } = {}): string {
   const id = randomId();
   setIdeas([createIdea(id, Date.now(), init), ...state.ideas], true);
+  return id;
+}
+
+/** A prod from a YouTube link (prodLink.ts): kept like an idea, sent to
+ * /v1/prods at the next sync. `url` is the canonical address. */
+export function addProdLink(init: { url: string; title: string }): string {
+  const id = randomId();
+  setIdeas([createIdea(id, Date.now(), { title: init.title, text: init.url, link: init.url }), ...state.ideas], true);
   return id;
 }
 
@@ -611,6 +620,13 @@ async function runExtras(call: (path: string, payload: unknown) => Promise<unkno
       if (!live()) throw new CancelledError();
       setIdeas(applyIdeaResults(state.ideas, push, results), true);
     }
+    // Prod links, on their own path. A computer from before /v1/prods answers
+    // 404 ("outdated"): the links stay to send, the rest still goes, and the
+    // phone says to update the computer's Hivo.
+    const links = await pushLinks(call, state.ideas);
+    if (!live()) throw new CancelledError();
+    if (links.sent.length > 0) setIdeas(applyLinkResults(state.ideas, links.sent, links.results), true);
+    const linksOutdated = links.outdated;
     const io = { call, read: readChunk, exists: fileExists, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now: Date.now };
     const held = await sendQueue(io, {
       items: () => (live() ? state.outbox : []),
@@ -634,7 +650,7 @@ async function runExtras(call: (path: string, payload: unknown) => Promise<unkno
     if (!live()) throw new CancelledError();
     setIdeas(applyIdeaStatuses(state.ideas, statuses));
     setOutbox(applyOutStatuses(state.outbox, statuses));
-    setState({ extrasError: held });
+    setState({ extrasError: held ?? (linksOutdated ? "outdated" : null) });
   } catch (e) {
     if (e instanceof SyncError && (e.code === "outdated" || e.code === "demo")) setState({ extrasError: e.code });
     else throw e;

@@ -99,6 +99,7 @@ const COMMANDS: &[&str] = &[
     "phone_sync_repair",
     "phone_sync_confirm",
     "phone_inbox_link_memo",
+    "phone_inbox_save_prod",
     "phone_sync_reply",
     "phone_sync_set_demo",
     "phone_inbox_list",

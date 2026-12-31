@@ -55,7 +55,7 @@ that):
   - Re-read that Google page before each Data safety review: it's Google's
     wording, and its list can change.
 - Hivo's own data: the microphone (voice memos), the camera (pairing QR),
-  notes, ideas and shared files stay on the phone and go only to the user's
+  notes, ideas, prod links (a YouTube address and a name) and shared files stay on the phone and go only to the user's
   own computer over the local Wi-Fi, end-to-end encrypted, no Hivo server.
   Nothing goes to Hivo or anyone else, so none of it is declared.
 - **To recheck (mini player, 2026-11-03):** a tap on "Play here" loads

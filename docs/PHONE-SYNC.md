@@ -549,6 +549,85 @@ minutes paired in your place.
 - Shared vector (same inputs as the key vector): code `654180` (also
   checked with Node's HKDF).
 
+## Prod links: `/v1/prods` (2026-12, additive, no protocol change)
+
+The phone adds a prod from a YouTube link (shared from YouTube, or pasted:
+the dock's Link key, "Add a YouTube link" in Library → Saved prods). It sends
+the link and a name; the computer writes it into Saved prods. Same pairing,
+envelope, AAD (`<deviceId>|/v1/prods`), timestamp window, replay set, 1.2
+answer binding, `pending` and `demo` rules as `/v1/ideas`; answered in Rust
+(`phone_inbox.rs` `push_prods`), never by the webview.
+
+**No network call is added on either side.** The phone never fetches a title:
+the name is what the sharing app sent as the subject (`titleFromSubject`),
+else what the user types, else empty. The desktop doesn't fetch one either: a
+lead with no title is written as `# Lead` and shown by its link.
+
+### `/v1/prods` — payload `{"prods": Prod[]}` (≤ 50 per push)
+```
+Prod = { "id": "<phone id>", "url": "https://www.youtube.com/watch?v=<11 chars>",
+         "title": string (cut to 200, one line), "createdAt": ms }
+```
+→ `{"results": [{"id", "status": "filed"|"stored"|"dismissed", "filedTo": string|null, "duplicate"?: true}]}`
+- `url` must be exactly the canonical form above (≤ 64 chars, `https`,
+  `www.youtube.com`, an 11-character id, nothing after it). The phone builds
+  it with `youtubeId` / `canonicalUrl` (`findLink` in
+  `mobile/src/lib/prodLink.ts`); anything else is `bad request` and nothing
+  of the push is kept.
+- **A beats folder is set** (first of `Settings.beatFolders`, read from
+  `Scope`, never from the request): the lead file is written by the Digger's
+  own writer (`leads::write_phone_lead` → `_leads/<slug>-<hash>.md`, source
+  YouTube, no producer/BPM/key) and the answer is `filed`, `filedTo:
+  "prod:<lead hash>"` (the prod's id in the next snapshot). The inbox keeps
+  the row as filed.
+- **No beats folder, or the write failed**: `stored`. The link waits in the
+  desktop's Inbox with a plain reason and "Save to prods"
+  (`phone_inbox_save_prod`, same writer, folder from `Scope`).
+- **Already a saved prod** (a lead with that address in any beats folder):
+  `filed` + `duplicate: true`; nothing is stored, the existing lead file is
+  never rewritten (its name and facts stay). **Already waiting** in the
+  inbox: `stored` + `duplicate: true`, no second row.
+- The same `id` sent again (a lost answer) gets its current status; the same
+  `id` with another link is `bad request`.
+- In the inbox a link is an idea-type item with a `link` field (text = the
+  link), so an older Hivo reading the index still parses it. `/v1/ideas`
+  never changes such an item; `deleted: true` there removes one that still
+  waits. `/v1/inbox` reports it like any item.
+- Paired limits: `MAX_PRODS_PER_PUSH` (50), `MAX_PROD_URL_CHARS` (64) in
+  `phone_inbox.rs` and `mobile/src/lib/prodLink.ts`.
+
+### On the phone
+A link is kept with the ideas (`Idea.link`, files in `hivo-data/`), shown in
+Capture as "Prod link", and sent by its own step after the ideas
+(`pushLinks`). The add screen has four states (`linkState`): nothing typed,
+not a YouTube video link ("Keep it as an idea"), already in the saved prods
+of the last library ("Open the saved prod") or already added on this phone,
+and a video found (name, "Play it to check" in the mini player, "Save to my
+prods"). Text shared to Hivo that holds a YouTube link opens this screen
+("Keep it as an idea instead" is one tap away); other text still becomes an
+idea.
+
+### Error states
+| case | the phone says / does |
+|---|---|
+| older Hivo on the computer (bare 404 → `outdated`) | the link stays queued (never marked sent); ideas, memos and exports of the same sync still go; "…need a newer Hivo on the computer: update it, then sync" |
+| `demo` | kept, "Hivo on the computer shows sample data" |
+| `pending` / offline / off | kept, sent at a later sync |
+| not paired | kept, "goes once this phone is paired" |
+| `stored` | "On your computer" (waiting in its Inbox) |
+| `filed` | "Filed" with the prod's name once the library has it |
+
+### Tests
+- Rust: `a_prod_link_is_saved_as_a_lead_when_a_beats_folder_is_set`,
+  `a_prod_link_waits_without_a_beats_folder_then_saves`,
+  `a_failed_lead_write_leaves_the_link_waiting`,
+  `only_canonical_youtube_links_and_sane_pushes_are_taken` (phone_inbox.rs);
+  the demo refusal in phone_sync.rs.
+- Phone: `mobile/src/lib/prodLink.test.ts` (the four states, the queue
+  surviving an older computer).
+- `scripts/e2e-phone-sync.sh` pushes a link to the real server and reads the
+  lead file back.
+
 ## Phone-side reliability (2026-11, 0.7.1; no protocol change)
 - **Refused vs offline:** a request that gets no answer is "off" (phone sync
   off, Hivo closed) only when a plain TCP connect to that host is refused

@@ -19,7 +19,8 @@ export function IdeaScreen({ id, onBack }: { id: string; onBack: () => void }) {
   const [text, setText] = useState(idea?.text ?? "");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ title, text });
-  const locked = idea ? isLocked(idea) : false;
+  // A prod link isn't edited here (its text is the link); Delete still works.
+  const locked = idea ? isLocked(idea) || !!idea.link : false;
 
   function save() {
     if (timer.current) clearTimeout(timer.current);
@@ -87,7 +88,7 @@ export function IdeaScreen({ id, onBack }: { id: string; onBack: () => void }) {
         </View>
       </ScreenHeader>
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: 14 }} keyboardShouldPersistTaps="handled">
-        {locked ? <Text style={styles.locked}>{idea.status === "filed" ? s().lockedFiled : s().lockedDismissed}</Text> : null}
+        {locked && idea.status !== null && isLocked(idea) ? <Text style={styles.locked}>{idea.status === "filed" ? s().lockedFiled : s().lockedDismissed}</Text> : null}
         <View>
           <Engrave>{s().ideaText}</Engrave>
           <TextInput
@@ -108,7 +109,7 @@ export function IdeaScreen({ id, onBack }: { id: string; onBack: () => void }) {
           <Engrave>{s().ideaTitle}</Engrave>
           <TextInput value={title} onChangeText={(v) => edit({ title: v })} editable={!locked} accessibilityLabel={s().ideaTitle} maxLength={MAX_TITLE_CHARS} placeholder={s().ideaTitlePlaceholder} placeholderTextColor={C.engrave} style={styles.title} />
         </View>
-        <TargetPicker value={idea.target} disabled={locked} onChange={(target) => updateIdea(id, { target })} />
+        {idea.link ? null : <TargetPicker value={idea.target} disabled={locked} onChange={(target) => updateIdea(id, { target })} />}
         <Button label={s().deleteIdea} variant="danger" onPress={confirmDelete} style={{ alignSelf: "flex-start", marginTop: S.sm }} />
       </ScrollView>
     </KeyboardAvoidingView>
