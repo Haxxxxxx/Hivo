@@ -2,10 +2,11 @@
 // only, like the rest of src/ui. What each one looks like at rest, on hover,
 // with keyboard focus, pressed and unavailable is the "Controls and feedback"
 // board of the design.
-import { useRef, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown } from "lucide-react";
 import { dict, tr } from "../i18n";
-import { btnSm } from "./base";
+import { btn, btnSm } from "./base";
 
 const T = dict(
   { saving: "Saving…", saved: "Saved", failed: "Not saved.", retry: "Try again", undo: "Undo" },
@@ -213,3 +214,147 @@ export function Toast({ children, onUndo, undoLabel }: { children: ReactNode; on
 }
 /** How long a toast stays. */
 export const TOAST_MS = 6000;
+
+const MENU_ITEM_PX = 36;
+const MENU_MIN_PX = 200;
+const MENU_MAX_ITEMS = 9;
+
+/** A key that opens a menu of choices (a filter, an action on a selection),
+ * not a native drop-down. With `value` the menu is a single choice and the
+ * key says what is picked; without it, each item is an action. Arrow keys
+ * move, Escape closes and gives the key its focus back. */
+export function MenuButton<V extends string>({
+  label,
+  options,
+  value,
+  onPick,
+  small = false,
+  icon,
+  chevron = true,
+  disabled = false,
+  empty,
+}: {
+  label: string;
+  options: { value: V; label: string; detail?: ReactNode }[];
+  /** The current choice; `null` = none picked. Leave out for a menu of actions. */
+  value?: V | null;
+  onPick: (value: V) => void;
+  small?: boolean;
+  icon?: ReactNode;
+  chevron?: boolean;
+  disabled?: boolean;
+  /** Said in the menu when there is nothing to choose. */
+  empty?: string;
+}) {
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const choice = value !== undefined;
+  const picked = choice ? options.find((o) => o.value === value) : undefined;
+
+  const open = () => {
+    const r = button.current?.getBoundingClientRect();
+    if (!r) return;
+    // Below the key, or above it when there is no room; never off-screen.
+    const height = Math.min(Math.max(options.length, 1), MENU_MAX_ITEMS) * MENU_ITEM_PX + 10;
+    const below = r.bottom + 4;
+    const top = below + height > window.innerHeight - 8 ? Math.max(8, r.top - 4 - height) : below;
+    setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - MENU_MIN_PX - 8)), top });
+  };
+  const close = (refocus: boolean) => {
+    setAt(null);
+    if (refocus) button.current?.focus();
+  };
+
+  const isOpen = at !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    (menu.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.current?.querySelector<HTMLElement>("button"))?.focus();
+    const away = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!menu.current?.contains(t) && !button.current?.contains(t)) setAt(null);
+    };
+    // Placed once, from where the key was: anything that moves it closes it.
+    const moved = (e: Event) => {
+      if (e.type === "scroll" && menu.current?.contains(e.target as Node)) return;
+      setAt(null);
+    };
+    document.addEventListener("mousedown", away);
+    window.addEventListener("scroll", moved, true);
+    window.addEventListener("resize", moved);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      window.removeEventListener("scroll", moved, true);
+      window.removeEventListener("resize", moved);
+    };
+  }, [isOpen]);
+
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>("button") ?? []);
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    const go = (n: number) => (e.preventDefault(), items[(n + items.length) % items.length]?.focus());
+    if (e.key === "ArrowDown") go(i + 1);
+    else if (e.key === "ArrowUp") go(i - 1);
+    else if (e.key === "Home") go(0);
+    else if (e.key === "End") go(items.length - 1);
+    else if (e.key === "Escape") (e.preventDefault(), e.stopPropagation(), close(true));
+    else if (e.key === "Tab") close(false);
+  };
+
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        onClick={() => (isOpen ? close(false) : open())}
+        onKeyDown={(e) => {
+          if (!isOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) (e.preventDefault(), open());
+        }}
+        className={`${small ? btnSm : btn} ${picked ? "!border-cream" : ""}`}
+      >
+        {icon}
+        <span className="max-w-[220px] truncate">{picked ? `${label}: ${picked.label}` : label}</span>
+        {chevron && <ChevronDown size={15} className="shrink-0" aria-hidden />}
+      </button>
+      {at &&
+        createPortal(
+          <div
+            ref={menu}
+            role="menu"
+            aria-label={label}
+            onKeyDown={onMenuKey}
+            className="fixed z-[60] flex flex-col overflow-y-auto rounded border border-rule-strong bg-panel p-1 shadow-plate"
+            style={{ left: at.left, top: at.top, minWidth: MENU_MIN_PX, maxWidth: 320, maxHeight: MENU_MAX_ITEMS * MENU_ITEM_PX + 10 }}
+          >
+            {options.length === 0 && <div className="px-2.5 py-2 text-[13px] text-engrave">{empty}</div>}
+            {options.map((o) => {
+              const checked = choice && o.value === value;
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  role={choice ? "menuitemradio" : "menuitem"}
+                  aria-checked={choice ? checked : undefined}
+                  onClick={() => {
+                    close(true);
+                    onPick(o.value);
+                  }}
+                  className={`flex shrink-0 items-center gap-2 rounded-[3px] px-2.5 text-left text-sm ${
+                    checked ? "bg-raised text-cream" : "text-body hover:bg-row-hover hover:text-cream"
+                  }`}
+                  style={{ height: MENU_ITEM_PX }}
+                >
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {o.detail !== undefined && <span className="shrink-0 font-mono text-xs text-engrave">{o.detail}</span>}
+                </button>
+              );
+            })}
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}

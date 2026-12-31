@@ -2,10 +2,10 @@ import type { ProjectInfo, SongStatus, Workspace } from "../types";
 import { dict, plural, tr } from "../i18n";
 import { isFinished, missingPlugins, missingSamples, renderFreshness } from "./songs";
 
-// The dashboard's "Needs attention" carousel: songs with something to fix,
-// and why. Stalled songs live on the crew cards, not here.
+// "Needs you": songs with something to fix, and why (Home's list and the
+// Songs filter). Stalled songs live on the crew cards, not here.
 
-export type AttentionKind = "stale-mixdown" | "no-mixdown" | "missing-samples" | "missing-plugins";
+export type AttentionKind = "unreadable" | "stale-mixdown" | "no-mixdown" | "missing-samples" | "missing-plugins";
 
 export interface AttentionReason {
   kind: AttentionKind;
@@ -22,12 +22,14 @@ export interface AttentionItem {
 
 const T = dict(
   {
+    unreadable: "The project couldn't be read",
     noMixdown: "Finished, but no mixdown yet",
     staleMixdown: "Mixdown is older than the project",
     missingSamples: (n: number) => `${n} sample${plural(n, "", "s")} missing`,
     missingPlugins: (n: number) => `${n} plugin${plural(n, "", "s")} not installed here`,
   },
   {
+    unreadable: "Le projet est illisible",
     noMixdown: "Fini, mais pas encore de mixdown",
     staleMixdown: "Le mixdown est plus vieux que le projet",
     missingSamples: (n: number) => `${n} sample${plural(n, "", "s")} manquant${plural(n, "", "s")}`,
@@ -38,6 +40,7 @@ const T = dict(
 /** Why a song needs attention, most urgent first; empty if it doesn't. */
 export function attentionReasons(song: ProjectInfo, status: SongStatus | undefined): AttentionReason[] {
   const reasons: AttentionReason[] = [];
+  if (song.readError) reasons.push({ kind: "unreadable", text: tr(T).unreadable });
   const freshness = renderFreshness(song);
   if (isFinished(status) && freshness === "none") reasons.push({ kind: "no-mixdown", text: tr(T).noMixdown });
   if (freshness === "stale") reasons.push({ kind: "stale-mixdown", text: tr(T).staleMixdown });
@@ -48,7 +51,13 @@ export function attentionReasons(song: ProjectInfo, status: SongStatus | undefin
   return reasons;
 }
 
-const RANK: Record<AttentionKind, number> = { "no-mixdown": 0, "stale-mixdown": 1, "missing-samples": 2, "missing-plugins": 3 };
+/** "Needs you" means one thing everywhere: Home's list and the Songs filter
+ * are the same songs. */
+export function needsYou(song: ProjectInfo, status: SongStatus | undefined): boolean {
+  return attentionReasons(song, status).length > 0;
+}
+
+const RANK: Record<AttentionKind, number> = { unreadable: 0, "no-mixdown": 1, "stale-mixdown": 2, "missing-samples": 3, "missing-plugins": 4 };
 
 /** Songs needing attention: the most urgent reason first, then the most recently worked on. */
 export function attentionItems(songs: ProjectInfo[], ws: Workspace): AttentionItem[] {

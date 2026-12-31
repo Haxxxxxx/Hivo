@@ -30,9 +30,9 @@ interface PipelineViewState {
 }
 
 const KEY = "hivo.pipelineView";
-type Saved = Pick<PipelineViewState, "view" | "collapsed" | "tableSort">;
+type Saved = Pick<PipelineViewState, "view" | "collapsed" | "tableSort"> & { v?: number };
 const SORT: Sort = { key: "board", dir: 1 };
-const DEFAULTS: Saved = { view: { mine: "board", crew: "board" }, collapsed: {}, tableSort: { mine: SORT, crew: SORT } };
+const DEFAULTS: Saved = { view: { mine: "table", crew: "board" }, collapsed: {}, tableSort: { mine: SORT, crew: SORT } };
 const KINDS: PipelineViewKind[] = ["board", "list", "table"];
 const SORT_KEYS: SortKey[] = ["board", "name", "column", "saved", "bpm", "key"];
 
@@ -54,6 +54,9 @@ function load(): Saved {
     for (const [k, v] of Object.entries((raw.collapsed ?? {}) as Record<string, unknown>)) collapsed[old ? `mine.${k}` : k] = ids(v);
     const ts = (raw.tableSort ?? {}) as Record<string, unknown>;
     const tableSort = old ? { mine: sort(ts), crew: SORT } : { mine: sort(ts.mine), crew: sort(ts.crew) };
+    // Songs became one page (V2): it opens on the table, as the Library
+    // did, once; after that the last view picked is remembered.
+    if (raw.v !== 2) view.mine = "table";
     return { view, collapsed, tableSort };
   } catch {
     return DEFAULTS;
@@ -62,7 +65,7 @@ function load(): Saved {
 
 function save(s: PipelineViewState) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ view: s.view, collapsed: s.collapsed, tableSort: s.tableSort } satisfies Saved));
+    localStorage.setItem(KEY, JSON.stringify({ v: 2, view: s.view, collapsed: s.collapsed, tableSort: s.tableSort } satisfies Saved));
   } catch {
     // Storage full or blocked: the view just won't be remembered.
   }

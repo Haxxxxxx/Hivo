@@ -153,3 +153,19 @@ export function lastLyricsLanguage(songs: Record<string, SongMeta>, path: string
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
 }
+
+/** What the Songs table says about a song's Launch Kit. */
+export type KitCell = "notStarted" | "needsYou" | "ready" | "exported";
+
+/** The Launch Kit cell of a song, or null when it has none to show: only a
+ * finished song (Prep or later) or one whose kit was started gets one. A
+ * started kit needs you until it is accepted. */
+export function kitCell(project: ProjectInfo, meta: SongMeta | undefined, albums: Album[]): KitCell | null {
+  const kit = meta?.launchKit;
+  const started = !!kit && Object.keys(kit).length > 0;
+  const finished = meta?.status === "prep" || meta?.status === "release" || meta?.status === "promotion";
+  if (!started && !finished) return null;
+  if (!started) return "notStarted";
+  if (!isKitAccepted(project, meta, albums)) return "needsYou";
+  return kit.exported ? "exported" : "ready";
+}

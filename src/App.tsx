@@ -7,10 +7,10 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Sidebar } from "./components/Sidebar";
 import { SectionTabs } from "./components/SectionTabs";
 import { Dashboard } from "./components/Dashboard";
-import { LibraryView } from "./components/LibraryView";
+import { SongsView } from "./components/songs/SongsView";
+import { ToastHost } from "./components/ToastHost";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { LeftoversView } from "./components/LeftoversView";
-import { PipelineView } from "./components/PipelineView";
 import { AlbumsView } from "./components/AlbumsView";
 import { PeopleView } from "./components/PeopleView";
 import { SettingsView } from "./components/SettingsView";
@@ -425,10 +425,9 @@ export default function App() {
         <LocationNotice />
         <SectionTabs />
         {view === "dashboard" && <Dashboard />}
-        {view === "library" && <LibraryView />}
+        {view === "library" && <SongsView />}
         {view === "duplicates" && <DuplicatesView />}
         {view === "leftovers" && <LeftoversView />}
-        {view === "pipeline" && <PipelineView />}
         {view === "albums" && <AlbumsView />}
         {view === "people" && <PeopleView />}
         {view === "launch" && <LaunchKitView />}
@@ -450,6 +449,7 @@ export default function App() {
       <FeedbackModal />
       <PackagePanel />
       <PackageConfirm />
+      <ToastHost />
       {!isTauri() && (
         <div className="absolute bottom-3 left-1/2 z-40 max-w-xl -translate-x-1/2 rounded-md border border-amber-400/40 bg-[#2a2112] px-4 py-2 text-xs text-amber-100 shadow-xl">
           {tr(T).browserBefore}{" "}

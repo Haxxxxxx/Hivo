@@ -21,6 +21,8 @@ export interface PipelineItem {
   /** Your song's .flp path, or the crew song's id. */
   key: string;
   title: string;
+  /** The DAW it was made in, when it isn't obvious ("FL", "Live"). */
+  badge?: { short: string; label: string };
   /** Last save, ms (0 = unknown). */
   savedMs: number;
   bpm: number | null;
