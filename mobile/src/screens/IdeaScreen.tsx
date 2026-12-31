@@ -81,9 +81,9 @@ export function IdeaScreen({ id, onBack }: { id: string; onBack: () => void }) {
     // Android 15+ draws edge to edge: the window no longer shrinks for the keyboard, so pad on both.
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScreenHeader title={idea.title.trim() || s().newIdea} onBack={onBack} titleLines={1}>
-        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 6 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
           <Led color={led} size={7} />
-          <Engrave style={{ marginLeft: 6, flexShrink: 1 }}>{status}</Engrave>
+          <Text style={styles.status} numberOfLines={2}>{status}</Text>
         </View>
       </ScreenHeader>
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: 14 }} keyboardShouldPersistTaps="handled">
@@ -117,7 +117,8 @@ export function IdeaScreen({ id, onBack }: { id: string; onBack: () => void }) {
 
 const styles = StyleSheet.create({
   // The body font, as typed (it was condensed caps, and read as shouting).
-  title: { marginTop: 6, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.panel, color: C.cream, paddingHorizontal: 10, paddingVertical: 10, fontSize: 16 },
-  text: { marginTop: 6, minHeight: 200, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.panel, color: C.cream, padding: S.md, fontSize: 16, lineHeight: 23 },
+  title: { marginTop: 6, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well, color: C.cream, minHeight: 48, paddingHorizontal: 10, paddingVertical: 10, fontSize: 16 },
+  text: { marginTop: 6, minHeight: 200, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well, color: C.cream, padding: S.md, fontSize: 16, lineHeight: 23 },
+  status: { marginLeft: 6, flexShrink: 1, color: C.body, fontSize: 13, lineHeight: 18 },
   locked: { color: C.cream, borderWidth: 1, borderColor: C.ok, borderRadius: RADIUS, padding: 10, fontSize: 13, lineHeight: 18 },
 });

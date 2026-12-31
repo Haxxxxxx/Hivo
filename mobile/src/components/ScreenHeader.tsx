@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { dict, tr } from "../lib/i18n";
-import { C, S, T, TAP } from "../theme";
+import { C, RADIUS, S, T, TAP } from "../theme";
 
 const L = dict({ back: "Back" }, { back: "Retour" });
 
@@ -18,36 +18,36 @@ type Props = {
   titleLines?: number;
 };
 
-/** A screen's top: Back (48 dp tall, only as wide as its label), the title in
- * condensed caps, then the 3px section rule. */
+/** A screen's top: a square Back key (its label is read out, not shown)
+ * beside the title in condensed caps, the screen's own lines under them,
+ * then the section rule. */
 export function ScreenHeader({ title, onBack, backLabel, right, children, titleLines = 2 }: Props) {
   const back = backLabel ?? tr(L).back;
   return (
     <View style={styles.wrap}>
-      {onBack || right ? (
-        <View style={styles.row}>
-          {onBack ? (
-            <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={back} hitSlop={{ left: S.sm, right: S.sm }} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
-              <Text style={styles.backText}>‹ {back}</Text>
-            </Pressable>
-          ) : null}
-          <View style={styles.spacer} />
-          {right}
+      <View style={styles.row}>
+        {onBack ? (
+          <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={back} hitSlop={{ top: S.xs, bottom: S.xs, left: S.sm, right: S.xs }} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+            <Text style={styles.backText}>‹</Text>
+          </Pressable>
+        ) : null}
+        <View style={styles.titles}>
+          <Text style={T.title} numberOfLines={titleLines} accessibilityRole="header">
+            {title}
+          </Text>
+          {children}
         </View>
-      ) : null}
-      <Text style={T.title} numberOfLines={titleLines} accessibilityRole="header">
-        {title}
-      </Text>
-      {children}
+        {right}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: S.lg, paddingTop: S.xs, paddingBottom: S.md, borderBottomWidth: 3, borderBottomColor: C.rule },
-  row: { flexDirection: "row", alignItems: "center", minHeight: TAP },
-  back: { minHeight: TAP, justifyContent: "center", paddingRight: S.md, borderRadius: 4 },
+  wrap: { paddingHorizontal: S.lg, paddingTop: S.sm, paddingBottom: S.md, borderBottomWidth: 1, borderBottomColor: C.rule },
+  row: { flexDirection: "row", alignItems: "flex-start", gap: S.md, minHeight: TAP },
+  back: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: RADIUS, borderWidth: 1, borderColor: C.ruleStrong, backgroundColor: C.panel },
   pressed: { backgroundColor: C.raised },
-  backText: { color: C.body, fontSize: 15 },
-  spacer: { flex: 1 },
+  backText: { color: C.cream, fontSize: 26, lineHeight: 30, marginTop: -3 },
+  titles: { flex: 1, minHeight: 44, justifyContent: "center" },
 });

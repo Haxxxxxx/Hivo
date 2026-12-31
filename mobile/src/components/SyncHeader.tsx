@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, StyleSheet, Text, View } from "react-native";
 import { s } from "../inboxStrings";
 import { isAway, syncTone, waitingOnPhone, type SyncTone } from "../lib/captures";
 import { ago, tr } from "../lib/i18n";
@@ -7,7 +7,7 @@ import { sync, useApp } from "../store";
 import { confirmUnpair } from "./confirmUnpair";
 import { PairingUnreadable } from "./PairingUnreadable";
 import { errorText, pairAgainText, T, updateDesktopText } from "../strings";
-import { C, FONT, RADIUS } from "../theme";
+import { C, RADIUS } from "../theme";
 import { Button, Engrave, Led } from "./ui";
 
 const TONE: Record<SyncTone, string> = { ok: C.ok, idle: C.engrave, away: C.engrave, warn: C.warn, fault: C.missing };
@@ -20,10 +20,11 @@ export function useWaiting(): number {
   return useMemo(() => Object.keys(pendingMap).length + waitingOnPhone(ideas, outbox), [pendingMap, ideas, outbox]);
 }
 
-/** The computer's name and one status line, always the same height (a sync
- * error never pushes the screen down: its details sit in `SyncStrip`).
+/** One status line under the Capture / Library switch: the computer's name
+ * and where the sync is (a sync error never pushes the screen down: its
+ * details sit in `SyncStrip`).
  * Unpaired: "Not paired: N items wait on this phone" and Pair. */
-export function SyncHeader({ onSettings, onPair }: { onSettings: () => void; onPair: () => void }) {
+export function SyncHeader({ onPair }: { onPair: () => void }) {
   const unreadable = useApp((st) => st.pairingUnreadable);
   const paired = useApp((st) => st.pairing !== null);
   const desktopName = useApp((st) => st.pairing?.desktopName ?? "Hivo");
@@ -50,30 +51,24 @@ export function SyncHeader({ onSettings, onPair }: { onSettings: () => void; onP
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.row}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name} numberOfLines={1}>{paired ? desktopName : "Hivo"}</Text>
-          <View style={styles.statusRow}>
-            <Led color={syncing ? C.body : TONE[tone]} size={7} />
-            <Text style={styles.status} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{status}</Text>
-          </View>
-        </View>
-        {paired ? <Button label={syncing ? t.syncing : t.sync} onPress={() => void sync()} disabled={syncing} style={styles.sync} /> : null}
-        <Pressable onPress={onSettings} accessibilityRole="button" accessibilityLabel={t.settings} style={({ pressed }) => [styles.gear, pressed && { backgroundColor: C.raised }]}>
-          <Text style={styles.gearIcon}>{"⚙︎"}</Text>
-        </Pressable>
-      </View>
       {!paired && unreadable ? (
         // Saved but not readable right now: not "not paired" (Retry reads it again).
         <View style={styles.unreadable}>
           <PairingUnreadable />
         </View>
-      ) : !paired ? (
-        <View style={styles.pairBanner}>
-          <Text style={styles.pairText}>{t.notPairedBanner(waiting)}</Text>
-          <Button label={t.pairAction} onPress={onPair} />
+      ) : (
+        <View style={styles.row}>
+          <Led color={syncing ? C.body : TONE[tone]} size={7} />
+          <Text style={styles.status} numberOfLines={2}>
+            {paired ? `${desktopName} · ${status}` : t.notPairedBanner(waiting)}
+          </Text>
+          {paired ? (
+            <Button label={syncing ? t.syncing : t.sync} onPress={() => void sync()} disabled={syncing} size="compact" />
+          ) : (
+            <Button label={t.pairAction} onPress={onPair} />
+          )}
         </View>
-      ) : null}
+      )}
     </View>
   );
 }
@@ -132,17 +127,11 @@ export function CopyingStrip() {
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10, borderBottomWidth: 3, borderBottomColor: C.rule, backgroundColor: C.chassis },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { fontFamily: FONT.display, fontSize: 26, color: C.cream, textTransform: "uppercase", letterSpacing: 0.5 },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
-  status: { fontFamily: FONT.mono, fontSize: 12, letterSpacing: 1.2, textTransform: "uppercase", color: C.body, flexShrink: 1 },
-  sync: { minHeight: 48 },
-  gear: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderRadius: RADIUS },
-  gearIcon: { color: C.body, fontSize: 24 },
-  pairBanner: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 10, marginTop: 10, padding: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.ruleStrong, borderRadius: RADIUS },
+  wrap: { paddingHorizontal: 16, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: C.rule, backgroundColor: C.chassis },
+  // 48 dp tall, so the compact Sync key's touch area fits and Pair doesn't move the line.
+  row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48 },
+  status: { color: C.body, fontSize: 13, lineHeight: 18, flex: 1 },
   unreadable: { marginTop: 10, borderWidth: 1, borderColor: C.warn, borderRadius: RADIUS, backgroundColor: C.panel },
-  pairText: { color: C.cream, fontSize: 14, lineHeight: 20, flexGrow: 1, flexShrink: 1, flexBasis: 200 },
   strip: { marginHorizontal: 12, marginBottom: 8, padding: 10, backgroundColor: C.panel, borderWidth: 1, borderRadius: RADIUS },
   stripRow: { flexDirection: "row", gap: 8 },
   stripText: { color: C.cream, flex: 1, fontSize: 14, lineHeight: 20 },

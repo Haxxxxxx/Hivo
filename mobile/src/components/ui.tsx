@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -105,7 +106,48 @@ export function Button({ label, onPress, variant = "secondary", size, disabled, 
   );
 }
 
+/** A clock or a code as lit digits, one cell each ("0:42", "482913"). Read
+ * out as `label` (the digits spelled, or the time). */
+export function Readout({ value, label, size = 44 }: { value: string; label?: string; size?: number }) {
+  return (
+    <View style={styles.readout} accessible accessibilityRole="text" accessibilityLabel={label ?? value}>
+      {value.split("").map((ch, i) => (
+        <View key={i} style={[styles.cell, /\d/.test(ch) ? null : styles.cellGap]}>
+          <Text style={[styles.digit, { fontSize: size, lineHeight: Math.round(size * 1.25) }]} allowFontScaling={false}>
+            {ch}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** A question over the screen (dimmed): a title, a line, then its buttons in
+ * a row. The hardware Back answers `onClose`. */
+export function Dialog({ visible, title, body, onClose, children }: { visible: boolean; title: string; body?: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <View style={styles.scrim}>
+        <View style={styles.dialog} accessibilityViewIsModal accessibilityRole="alert">
+          <Text style={styles.dialogTitle} accessibilityRole="header">{title}</Text>
+          {body ? <Text style={styles.dialogBody}>{body}</Text> : null}
+          <View style={styles.dialogRow}>{children}</View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
+  readout: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
+  cell: { minWidth: 34, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: C.well, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS },
+  cellGap: { minWidth: 16, paddingHorizontal: 0, backgroundColor: "transparent", borderColor: "transparent" },
+  digit: { fontFamily: FONT.mono, color: C.hot },
+  scrim: { flex: 1, justifyContent: "center", padding: 16, backgroundColor: "rgba(0,0,0,0.7)" },
+  dialog: { padding: 16, gap: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.ruleStrong, borderRadius: RADIUS },
+  dialogTitle: { fontFamily: FONT.display, fontSize: SIZE.heading, color: C.cream, textTransform: "uppercase", letterSpacing: 0.5 },
+  dialogBody: { color: C.body, fontSize: SIZE.body, lineHeight: 21 },
+  dialogRow: { flexDirection: "row", gap: 8, marginTop: 6 },
   regular: {
     minHeight: TAP,
     borderWidth: 1,

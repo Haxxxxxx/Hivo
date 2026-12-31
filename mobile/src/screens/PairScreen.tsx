@@ -160,14 +160,9 @@ export function PairScreen({ busy, error, onSubmit, onClearError, onBack }: Prop
             />
           </View>
         ) : null}
-        <Button
-          label={scanning ? t.stopScan : deniedForever ? t.allowCamera : t.scan}
-          variant={scanning ? "secondary" : "primary"}
-          onPress={() => (scanning ? setScanning(false) : void startScan())}
-          disabled={busy}
-          style={{ marginTop: 20 }}
-        />
-        {/* Right under Scan, so the result of a scan is never below the fold. */}
+        {/* The actions sit at the bottom, under the thumb (the list scrolls when it is longer than the screen). */}
+        <View style={{ flex: 1, minHeight: 20 }} />
+        {/* Right above Scan, so the result of a scan is never below the fold. */}
         {busy ? (
           <View style={styles.statusRow}>
             <Spinner />
@@ -176,11 +171,18 @@ export function PairScreen({ busy, error, onSubmit, onClearError, onBack }: Prop
         ) : null}
         {notice && !busy ? <Text style={styles.status}>{notice}</Text> : null}
         {error && error.source !== "paste" && !busy ? errorBlock(error) : null}
+        <Button
+          label={scanning ? t.stopScan : deniedForever ? t.allowCamera : t.scan}
+          variant={scanning ? "secondary" : "primary"}
+          onPress={() => (scanning ? setScanning(false) : void startScan())}
+          disabled={busy}
+          style={{ marginTop: 12, minHeight: 56 }}
+        />
         {deniedForever && !scanning ? (
-          <Button label={t.openCameraSettings} variant="secondary" onPress={() => void Linking.openSettings()} style={{ marginTop: 10 }} />
+          <Button label={t.openCameraSettings} variant="secondary" onPress={() => void Linking.openSettings()} style={{ marginTop: 8 }} />
         ) : null}
 
-        <Button label={trouble ? t.hideTrouble : t.troubleScanning} variant="quiet" onPress={() => setTrouble((v) => !v)} style={{ marginTop: 16, alignSelf: "flex-start" }} />
+        <Button label={trouble ? t.hideTrouble : t.troubleScanning} variant="secondary" onPress={() => setTrouble((v) => !v)} style={{ marginTop: 8 }} />
         {trouble ? (
           <View>
             {Platform.OS === "android" ? (
@@ -219,13 +221,13 @@ export function PairScreen({ busy, error, onSubmit, onClearError, onBack }: Prop
 }
 
 const styles = StyleSheet.create({
-  wrap: { padding: 20, paddingTop: 4 },
+  wrap: { padding: 16, paddingTop: 4, flexGrow: 1 },
   cameraBox: { marginTop: 20, aspectRatio: 1, borderRadius: RADIUS, overflow: "hidden", borderWidth: 1, borderColor: C.ruleStrong, backgroundColor: C.panel },
   input: {
     minHeight: 72,
     borderWidth: 1,
     borderColor: C.rule,
-    backgroundColor: C.chassis,
+    backgroundColor: C.well,
     borderRadius: RADIUS,
     color: C.cream,
     padding: 10,

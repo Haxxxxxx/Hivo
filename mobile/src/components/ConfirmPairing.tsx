@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { ScreenHeader } from "./ScreenHeader";
 import { remaining } from "../lib/captures";
 import { CONFIRM_TTL_MS } from "../lib/confirm";
@@ -7,8 +7,8 @@ import { spacedCode } from "../lib/handshake";
 import { tr } from "../lib/i18n";
 import { cancelConfirmation, useApp } from "../store";
 import { T } from "../strings";
-import { C, FONT } from "../theme";
-import { Button, Engrave, Spinner } from "./ui";
+import { C } from "../theme";
+import { Button, Readout, Spinner } from "./ui";
 
 /** After scanning: the code to compare with the computer's, until the user
  * confirms it there (docs/PHONE-SYNC.md, confirmation code). Back (on
@@ -25,26 +25,27 @@ export function ConfirmPairing({ onCancel = cancelConfirmation }: { onCancel?: (
   return (
     <View style={styles.wrap}>
       <ScreenHeader title={t.confirmTitle} onBack={onCancel} />
-      <View style={styles.body0}>
-      <Text style={styles.code} accessibilityLabel={confirming.code.split("").join(" ")}>
-        {spacedCode(confirming.code)}
-      </Text>
-      <Engrave style={{ textAlign: "center", marginTop: 8 }}>{t.confirmValid(remaining(confirming.startedAt, now, CONFIRM_TTL_MS))}</Engrave>
-      <Text style={styles.body}>{t.confirmBody(confirming.desktopName)}</Text>
-      <View style={styles.waiting}>
-        <Spinner />
-        <Text style={styles.status}>{t.confirmWaiting}</Text>
-      </View>
-      <Button label={t.confirmCancel} variant="secondary" onPress={onCancel} style={{ marginTop: 24 }} />
-      </View>
+      <ScrollView contentContainerStyle={styles.body0}>
+        <View style={{ marginTop: 24 }}>
+          <Readout value={spacedCode(confirming.code)} label={confirming.code.split("").join(" ")} />
+        </View>
+        <Text style={styles.body}>{t.confirmBody(confirming.desktopName)}</Text>
+        <View style={styles.waiting}>
+          <Spinner />
+          <Text style={styles.status}>{t.confirmWaiting}</Text>
+        </View>
+        <Text style={styles.valid}>{t.confirmValid(remaining(confirming.startedAt, now, CONFIRM_TTL_MS))}</Text>
+        <View style={{ flex: 1, minHeight: 24 }} />
+        <Button label={t.confirmCancel} variant="secondary" onPress={onCancel} />
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: C.chassis },
-  body0: { paddingHorizontal: 20 },
-  code: { fontFamily: FONT.mono, fontSize: 44, color: C.cream, letterSpacing: 6, marginTop: 24, textAlign: "center" },
+  body0: { paddingHorizontal: 16, paddingBottom: 16, flexGrow: 1 },
+  valid: { color: C.engrave, fontSize: 13, lineHeight: 18, marginTop: 10 },
   body: { color: C.body, fontSize: 15, lineHeight: 21, marginTop: 24 },
   waiting: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 16 },
   status: { color: C.cream, fontSize: 14 },

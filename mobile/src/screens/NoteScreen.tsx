@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, KeyboardAvoidingView, Linking, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { c } from "../captureStrings";
 import { analyzeLyrics, lineAt } from "../lib/lyrics";
 import { MiniPlayer } from "../components/MiniPlayer";
@@ -11,7 +11,8 @@ import { findItem, isGone, itemKey, MAX_NOTE_CHARS, noteFor, type Kind } from ".
 import { clearConflict, flush, pendingSaves, removeGone, setNote, useApp } from "../store";
 import { T } from "../strings";
 import type { IdeaTarget } from "../lib/ideas";
-import { C, FONT, RADIUS, S } from "../theme";
+import { s } from "../inboxStrings";
+import { C, FONT, RADIUS, S, STAGE_COLOR, UNSORTED_COLOR } from "../theme";
 
 /** Where the computer put the phone's lines after a conflict (its marker line). */
 export const CONFLICT_MARKER = /^--- from .+ ---$/m;
@@ -116,32 +117,32 @@ export function NoteScreen({ kind, id, onBack, onRecord, onIdea }: { kind: Kind;
       <ScreenHeader title={title} onBack={onBack} titleLines={typing ? 1 : 2}>
         {!typing ? (
           <>
-            <View style={{ flexDirection: "row", alignItems: "center", marginTop: S.xs, flexWrap: "wrap" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2, flexWrap: "wrap" }}>
+              {item?.kind === "song" ? (
+                <View style={{ marginRight: 6 }}>
+                  <Led color={item.stage ? STAGE_COLOR[item.stage] ?? UNSORTED_COLOR : UNSORTED_COLOR} size={7} />
+                </View>
+              ) : null}
               {item?.subtitle ? <Text style={styles.sub} numberOfLines={1}>{item.kind === "song" && item.stage ? t.stage[item.stage] ?? item.subtitle : item.subtitle}</Text> : null}
               {facts ? <Facts bpm={item?.bpm} musicalKey={item?.key} style={{ marginLeft: item?.subtitle ? 10 : 0 }} /> : null}
-            </View>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: S.sm, marginTop: S.sm, paddingVertical: S.xs }}>
-              {item?.url && videoId ? (
-                // While it plays, the player has its own "Open in YouTube".
-                playing !== videoId ? (
-                  <>
-                    <Button label={t.playHere} onPress={() => setPlaying(videoId)} size="compact" />
-                    <Button label={t.openInYoutube} onPress={() => void Linking.openURL(canonicalUrl(item.url as string)).catch(() => {})} size="compact" />
-                  </>
-                ) : null
-              ) : item?.url ? (
-                <Button label={t.openLink} onPress={() => void Linking.openURL(item.url as string).catch(() => {})} size="compact" />
-              ) : null}
-              {item && !gone ? (
-                <>
-                  <Button label={c().recordFor(kind)} onPress={() => onRecord({ kind, id, title: item.title })} size="compact" />
-                  <Button label={c().ideaFor(kind)} onPress={() => onIdea({ kind, id, title: item.title })} size="compact" />
-                </>
-              ) : null}
             </View>
           </>
         ) : null}
       </ScreenHeader>
+
+      {!typing && item?.url && !(videoId && playing === videoId) ? (
+        // While it plays, the player has its own "Open in YouTube".
+        <View style={styles.links}>
+          {videoId ? (
+            <>
+              <Button label={t.playHere} onPress={() => setPlaying(videoId)} style={{ flex: 1 }} />
+              <Button label={t.openInYoutube} onPress={() => void Linking.openURL(canonicalUrl(item.url as string)).catch(() => {})} style={{ flex: 1 }} />
+            </>
+          ) : (
+            <Button label={t.openLink} onPress={() => void Linking.openURL(item.url as string).catch(() => {})} style={{ flex: 1 }} />
+          )}
+        </View>
+      ) : null}
 
       {playing ? <MiniPlayer videoId={playing} onClose={closePlayer} /> : null}
 
@@ -166,6 +167,17 @@ export function NoteScreen({ kind, id, onBack, onRecord, onIdea }: { kind: Kind;
           <Text style={styles.conflictText}>{c().conflictMarked}</Text>
           {CONFLICT_MARKER.test(text) ? <Button label={c().conflictShow} onPress={showConflict} size="compact" /> : null}
           <Button label={t.dismiss} variant="quiet" onPress={() => clearConflict(kind, id)} size="compact" />
+        </View>
+      ) : null}
+
+      {text.trim() ? (
+        // Write | Syllables: selection is cream.
+        <View style={styles.modes} accessibilityRole="tablist">
+          {[false, true].map((m) => (
+            <Pressable key={String(m)} onPress={() => setCounts(m)} accessibilityRole="tab" accessibilityState={{ selected: counts === m }} hitSlop={{ top: 6, bottom: 6 }} style={[styles.mode, counts === m && { backgroundColor: C.cream }]}>
+              <Text style={[styles.modeText, counts === m && { color: C.chassis }]} numberOfLines={1}>{m ? t.showCounts : t.hideCounts}</Text>
+            </Pressable>
+          ))}
         </View>
       ) : null}
 
@@ -201,12 +213,20 @@ export function NoteScreen({ kind, id, onBack, onRecord, onIdea }: { kind: Kind;
         <Engrave style={{ flex: 1 }}>
           {[!counts && text ? t.lineCount(curLine + 1, curCount) : null, stats.bars !== null && bpm !== null ? t.barsAt(stats.bars, bpm) : stats.syllables > 0 ? t.syllables(stats.syllables) : null].filter(Boolean).join("  ·  ")}
         </Engrave>
-        {text.trim() ? <Button label={counts ? t.hideCounts : t.showCounts} variant="quiet" onPress={() => setCounts((v) => !v)} size="compact" /> : null}
+        {text.length >= MAX_NOTE_CHARS ? <Text style={{ color: C.warn, fontSize: 12 }}>{t.tooLong(MAX_NOTE_CHARS)}</Text> : null}
       </View>
       <View style={styles.footer}>
-        <Led color={gone ? C.missing : pending || text !== written.current ? C.warn : C.ok} size={7} />
-        <Engrave style={{ marginLeft: 6, flex: 1 }}>{gone ? t.gone : pending || text !== written.current ? t.savedLocal : t.savedSynced}</Engrave>
-        {text.length >= MAX_NOTE_CHARS ? <Text style={{ color: C.warn, fontSize: 12 }}>{t.tooLong(MAX_NOTE_CHARS)}</Text> : null}
+        {/* Record and Idea for this prod, beat or song; away while typing, so the editor keeps the room. */}
+        {item && !gone && !typing ? (
+          <>
+            <Button label={s().record} accessibilityLabel={c().recordFor(kind)} onPress={() => onRecord({ kind, id, title: item.title })} />
+            <Button label={s().dockIdea} accessibilityLabel={c().ideaFor(kind)} onPress={() => onIdea({ kind, id, title: item.title })} />
+          </>
+        ) : null}
+        <View style={styles.saved}>
+          <Led color={gone ? C.missing : pending || text !== written.current ? C.warn : C.ok} size={7} />
+          <Text style={styles.savedText} numberOfLines={2}>{gone ? t.gone : pending || text !== written.current ? t.savedLocal : t.savedSynced}</Text>
+        </View>
       </View>
     </KeyboardAvoidingView>
   );
@@ -216,10 +236,16 @@ const styles = StyleSheet.create({
   sub: { color: C.body, fontSize: 14, flexShrink: 1 },
   conflict: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, margin: S.md, marginBottom: 0, padding: 10, borderWidth: 1, borderColor: C.warn, borderRadius: RADIUS, backgroundColor: C.panel },
   conflictText: { color: C.cream, flex: 1, minWidth: 180, marginLeft: S.sm, fontSize: 13, lineHeight: 18 },
-  editor: { flex: 1, margin: S.md, padding: S.md, backgroundColor: C.panel, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, color: C.cream, fontSize: 16, lineHeight: 23 },
+  links: { flexDirection: "row", gap: S.sm, marginHorizontal: S.md, marginTop: S.md },
+  modes: { flexDirection: "row", alignSelf: "flex-end", gap: 3, padding: 3, marginHorizontal: S.md, marginTop: S.md, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, backgroundColor: C.well },
+  mode: { minHeight: 36, minWidth: 96, paddingHorizontal: S.md, alignItems: "center", justifyContent: "center", borderRadius: RADIUS - 1 },
+  modeText: { fontFamily: FONT.display, fontSize: 15, letterSpacing: 0.5, textTransform: "uppercase", color: C.body },
+  saved: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 },
+  savedText: { color: C.body, fontSize: 12, lineHeight: 16, flexShrink: 1, textAlign: "right" },
+  editor: { flex: 1, margin: S.md, padding: S.md, backgroundColor: C.well, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS, color: C.cream, fontSize: 16, lineHeight: 23 },
   stats: { flexDirection: "row", alignItems: "center", paddingHorizontal: S.lg, paddingBottom: S.xs, minHeight: 32 },
   countRow: { flexDirection: "row", alignItems: "flex-start", gap: S.sm },
   countText: { flex: 1, color: C.cream, fontSize: 16, lineHeight: 23 },
   countNum: { color: C.engrave, fontFamily: FONT.mono, fontSize: 12, lineHeight: 23, minWidth: 20, textAlign: "right" },
-  footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: S.lg, paddingBottom: 10 },
+  footer: { flexDirection: "row", alignItems: "center", gap: S.sm, minHeight: 40, paddingHorizontal: S.md, paddingTop: S.sm, paddingBottom: 10, borderTopWidth: 1, borderTopColor: C.rule },
 });
