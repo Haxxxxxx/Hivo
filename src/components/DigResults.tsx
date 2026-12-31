@@ -96,8 +96,8 @@ const T = dict(
 export const label = "font-mono text-[10.5px] uppercase tracking-[0.14em] text-engrave";
 export const chip = (on: boolean) =>
   `rounded border px-2 py-0.5 text-left text-xs ${on ? "border-cream bg-cream text-chassis" : "border-rule-strong text-body hover:border-cream"}`;
-export const secondary = "rounded border border-rule-strong px-2.5 py-1.5 text-xs font-semibold text-cream hover:border-cream disabled:opacity-40";
-const playBtn = "shrink-0 rounded-full border border-rule-strong p-1.5 text-cream hover:border-hot";
+export const secondary = "rounded-[3px] border border-rule-strong bg-raised px-2.5 py-1.5 text-xs font-semibold text-cream hover:border-engrave focus-visible:outline-2 focus-visible:outline-cream disabled:opacity-40";
+const playBtn = "shrink-0 rounded-[3px] border border-rule-strong bg-raised p-1.5 text-cream hover:border-engrave focus-visible:outline-2 focus-visible:outline-cream";
 
 /** "Convert": opens the user's converter link in the browser. With a `{url}`
  * slot the address goes in the link; without one the page opens as is and
@@ -281,7 +281,7 @@ export function DigResults({ yt, round, setRound, fill }: Props) {
             run(webQuery);
           }}
         >
-          <label className="flex min-w-0 items-center gap-1.5 rounded-md border border-rule bg-chassis px-2 py-1.5 text-xs focus-within:border-hot">
+          <label className="flex min-w-0 items-center gap-1.5 rounded border border-rule bg-well px-2.5 py-1.5 text-[13px] focus-within:border-cream">
             <Search size={12} className="shrink-0 text-engrave" aria-hidden />
             <input
               value={webQuery}
@@ -339,8 +339,8 @@ export function DigResults({ yt, round, setRound, fill }: Props) {
           </div>
         )}
 
-        {searchError && <div role="alert" className="rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{searchError}</div>}
-        {leadError && <div role="alert" className="rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{leadError}</div>}
+        {searchError && <div role="alert" className="rounded border border-missing/40 bg-missing/10 px-3 py-2 text-[13px] text-cream">{searchError}</div>}
+        {leadError && <div role="alert" className="rounded border border-missing/40 bg-missing/10 px-3 py-2 text-[13px] text-cream">{leadError}</div>}
         {searching && <p className="text-xs text-engrave">{t.searching}</p>}
         {!searching && !!shown?.query && shown.query === q && videos.length === 0 && <p className="text-xs text-engrave">{t.noResults}</p>}
         {videos.length > 0 && shown?.query && <h3 className={label}>{t.youtubeFor(shown.query)}</h3>}
@@ -348,7 +348,7 @@ export function DigResults({ yt, round, setRound, fill }: Props) {
           <ul className="grid grid-cols-1 gap-3 @[900px]:grid-cols-2 @[1200px]:grid-cols-3" aria-label="YouTube">
             {videos.map((v) => {
               return (
-                <li key={v.id} className="flex flex-col gap-2 rounded border border-rule bg-panel p-2">
+                <li key={v.id} className="flex flex-col gap-2 rounded border border-rule bg-panel p-2 shadow-plate">
                   <img
                     src={v.thumbnail}
                     alt=""

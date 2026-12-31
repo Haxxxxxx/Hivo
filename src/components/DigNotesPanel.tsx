@@ -11,7 +11,7 @@ import { PhoneMemos } from "./PhoneMemos";
 import { openSession } from "../store/sessionBridge";
 import { usePhoneInbox } from "../store/usePhoneInbox";
 import { memosFor } from "../lib/phoneInbox";
-import { beatProducer, beatSongName } from "../lib/beatSong";
+import { startSongFromBeat } from "./digger/startSong";
 import { label, secondary } from "./DigResults";
 
 // The Digger's right column while a beat or a saved prod is selected: what
@@ -93,15 +93,8 @@ export function DigNotesPanel({ target, player, onClose }: { target: NotesTarget
   const setLeadNote = useAppStore((s) => s.setLeadNote);
   const inboxItems = usePhoneInbox((s) => s.items);
   const measured = useDigger((s) => (target.kind === "beat" ? s.facts[target.beat.path] : undefined));
-  const openNewProject = useAppStore((s) => s.openNewProject);
   const demoMode = useAppStore((s) => s.demoMode);
 
-  /** "Start a song from this beat": the New song modal, prefilled. */
-  function startSong(b: BeatFile) {
-    const app = useAppStore.getState();
-    const producer = beatProducer(b, useDigger.getState().leads, app.workspace.leadBeats, app.workspace.people);
-    openNewProject({ status: "creation", name: beatSongName(b.name), fromBeat: { path: b.path, name: b.name, producer } });
-  }
 
   let title: string;
   let facts: string[];
@@ -166,7 +159,7 @@ export function DigNotesPanel({ target, player, onClose }: { target: NotesTarget
 
       <div className="flex flex-wrap items-center gap-1.5">
         {localBeat && !demoMode && (
-          <button type="button" title={t.startSongTitle} onClick={() => startSong(localBeat)} className={`${secondary} flex items-center gap-1`}>
+          <button type="button" title={t.startSongTitle} onClick={() => startSongFromBeat(localBeat)} className={`${secondary} flex items-center gap-1`}>
             <Plus size={11} aria-hidden /> {t.startSong}
           </button>
         )}
@@ -214,7 +207,7 @@ function LocalAudio({ beat, player, caption }: { beat: BeatFile; player: LocalPl
           type="button"
           onClick={() => player.toggle(beat)}
           aria-label={isPlaying ? t.pause(beat.name) : t.play(beat.name)}
-          className="shrink-0 rounded-full border border-rule-strong p-2 text-cream hover:border-hot"
+          className="shrink-0 rounded-[3px] border border-rule-strong bg-raised p-2 text-cream hover:border-engrave focus-visible:outline-2 focus-visible:outline-cream"
         >
           {isPlaying ? <Pause size={14} /> : <Play size={14} />}
         </button>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileAudio, FolderOpen, Inbox as InboxIcon, Lightbulb, Mic, Smartphone, Trash2, Undo2 } from "lucide-react";
+import { FileAudio, FolderOpen, Lightbulb, Mic, Trash2, Undo2 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { usePhoneInbox } from "../store/usePhoneInbox";
 import * as api from "../lib/tauri";
@@ -22,8 +22,7 @@ import {
 } from "../lib/phoneInbox";
 import { isSketchAudioName } from "../lib/sketch";
 import type { BeatFile, FiledSketch, IncomingItem, InboxItem, InboxTarget, SavedLead } from "../types";
-import { ConfirmButton, btn, btnPrimary, btnQuiet, engrave, input } from "./ui";
-import { StatusDot } from "../ui";
+import { ConfirmButton, PageHeader, StatusDot, ViewSwitch, btnQuietSm, btnSm, engrave, input } from "../ui";
 import { dict, plural, tr } from "../i18n";
 import { errorText } from "../lib/errors";
 
@@ -34,23 +33,27 @@ import { errorText } from "../lib/errors";
 
 const T = dict(
   {
-    title: "Phone inbox",
-    intro: "Ideas, voice memos and BandLab exports from your phone. They stay on this computer: nothing goes through a server.",
+    title: "Inbox",
+    intro: "Ideas, voice memos and files from your phone. They stay on this computer.",
+    filter: "Show",
+    notPairedTitle: "No phone paired yet",
+    emptyTitle: "Nothing new",
     filterNew: (n: number) => `New (${n})`,
     filterFiled: "Filed",
     filterAll: "All",
     receiving: (n: number) => plural(n, "Receiving 1 item from the phone…", `Receiving ${n} items from the phone…`),
     sample: "Sample data is on screen: the phone inbox is off. Switch to your library to receive.",
-    notPaired: "No phone paired yet. Turn on Phone sync in Settings and scan the QR code with the Hivo phone app.",
+    notPaired: "Turn on Phone sync in Settings and scan the QR code with the Hivo phone app.",
     openSettings: "Open Phone sync",
-    emptyNew: "Nothing new. On the phone: share a BandLab export to Hivo, record a voice memo, or write an idea.",
+    emptyNew: "On the phone: share a BandLab export to Hivo, record a voice memo, or write an idea.",
     emptyOther: "Nothing here.",
     idea: "Idea",
     memo: "Voice memo",
     sketch: "BandLab export",
-    from: (phone: string, when: string) => `From ${phone} · ${when}`,
+    from: (kind: string, phone: string, when: string) => `${kind}. From ${phone}, ${when}.`,
+    stillFrom: (phone: string, when: string) => `From ${phone}, ${when}`,
+    forSong: (title: string) => `For: ${title}`,
     phone: "Phone",
-    aimedAt: (title: string) => `Written for ${title}`,
     aimedGone: (title: string) => `Written for ${title}, which isn't on this computer any more: pick another.`,
     pickTarget: "Pick a song, beat or prod",
     songs: "Songs",
@@ -100,23 +103,27 @@ const T = dict(
     unknown: "something on this computer",
   },
   {
-    title: "Boîte du téléphone",
-    intro: "Idées, mémos vocaux et exports BandLab venus de ton téléphone. Ils restent sur cet ordi : rien ne passe par un serveur.",
+    title: "Réception",
+    intro: "Idées, mémos vocaux et fichiers venus de ton téléphone. Ils restent sur cet ordi.",
+    filter: "Afficher",
+    notPairedTitle: "Aucun téléphone associé",
+    emptyTitle: "Rien de nouveau",
     filterNew: (n: number) => `Nouveaux (${n})`,
     filterFiled: "Rangés",
     filterAll: "Tout",
     receiving: (n: number) => plural(n, `Réception de ${n} élément du téléphone…`, `Réception de ${n} éléments du téléphone…`),
     sample: "Les données d'exemple sont affichées : la boîte du téléphone est coupée. Passe à ta bibliothèque pour recevoir.",
-    notPaired: "Aucun téléphone associé. Active la synchro téléphone dans les Réglages et scanne le QR code avec l'app Hivo du téléphone.",
+    notPaired: "Active la synchro téléphone dans les Réglages et scanne le QR code avec l'app Hivo du téléphone.",
     openSettings: "Ouvrir la synchro téléphone",
-    emptyNew: "Rien de nouveau. Sur le téléphone : partage un export BandLab vers Hivo, enregistre un mémo vocal ou écris une idée.",
+    emptyNew: "Sur le téléphone : partage un export BandLab vers Hivo, enregistre un mémo vocal ou écris une idée.",
     emptyOther: "Rien ici.",
     idea: "Idée",
     memo: "Mémo vocal",
     sketch: "Export BandLab",
-    from: (phone: string, when: string) => `De ${phone} · ${when}`,
+    from: (kind: string, phone: string, when: string) => `${kind}. De ${phone}, ${when}.`,
+    stillFrom: (phone: string, when: string) => `De ${phone}, ${when}`,
+    forSong: (title: string) => `Pour : ${title}`,
     phone: "Téléphone",
-    aimedAt: (title: string) => `Écrit pour ${title}`,
     aimedGone: (title: string) => `Écrit pour ${title}, qui n'est plus sur cet ordi : choisis-en un autre.`,
     pickTarget: "Choisis un son, un beat ou une prod enregistrée",
     songs: "Sons",
@@ -203,55 +210,61 @@ export function InboxView() {
   const shown = filterInbox(items, filter);
 
   return (
-    <div className="min-w-0 flex-1 overflow-auto px-8 py-7">
-      <div className="mx-auto flex max-w-4xl flex-col gap-5">
-        <header className="flex items-center gap-3">
-          <InboxIcon size={18} className="text-engrave" />
-          <h1 className="font-display text-3xl uppercase leading-none tracking-tight text-cream">{t.title}</h1>
-        </header>
-        <p className="-mt-2 text-sm text-body">{t.intro}</p>
+    <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pb-8 pl-6 pr-12 pt-8">
+      <PageHeader
+        title={t.title}
+        sub={t.intro}
+        actions={
+          <ViewSwitch<InboxFilter>
+            label={t.filter}
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: "new", label: t.filterNew(newCount(items)) },
+              { id: "filed", label: t.filterFiled },
+              { id: "all", label: t.filterAll },
+            ]}
+          />
+        }
+      />
 
+      <div className="flex max-w-[900px] shrink-0 flex-col gap-4">
         {demoMode && <Notice>{t.sample}</Notice>}
         {loadError && <Notice error>{loadError}</Notice>}
         {receiving > 0 && (
-          <div className="flex items-center gap-2 text-sm text-body">
-            <StatusDot color="var(--color-warn)" size={7} /> {t.receiving(receiving)}
+          <div role="status" className="flex items-center gap-2 text-sm text-body">
+            <StatusDot color="var(--color-warn)" size={7} glow={false} /> {t.receiving(receiving)}
           </div>
         )}
         {incoming.length > 0 && <IncomingList items={incoming} />}
         {notice && <Notice>{notice}</Notice>}
 
-        <div className="flex gap-2">
-          {(["new", "filed", "all"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`rounded px-3 py-1 text-sm ${filter === f ? "bg-cream font-medium text-chassis" : "text-body hover:bg-raised hover:text-cream"}`}
-            >
-              {f === "new" ? t.filterNew(newCount(items)) : f === "filed" ? t.filterFiled : t.filterAll}
-            </button>
-          ))}
-        </div>
-
-        {shown.length === 0 && (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-rule bg-panel px-6 py-10 text-center text-sm text-body">
-            <Smartphone size={22} className="text-engrave" />
+        {shown.length === 0 ? (
+          <div className="flex max-w-[560px] flex-col items-start gap-3 rounded border border-rule bg-panel p-7 shadow-plate">
             {paired === 0 && items.length === 0 ? (
               <>
-                <p>{t.notPaired}</p>
-                <button className={btn} onClick={() => setView("settings", "phone-sync")}>
+                <h2 className="font-display text-[22px] font-semibold uppercase leading-[26px] tracking-[0.01em] text-cream">{t.notPairedTitle}</h2>
+                <p className="text-sm text-body">{t.notPaired}</p>
+                <button className={btnSm} onClick={() => setView("settings", "phone-sync")}>
                   {t.openSettings}
                 </button>
               </>
+            ) : filter === "new" ? (
+              <>
+                <h2 className="font-display text-[22px] font-semibold uppercase leading-[26px] tracking-[0.01em] text-cream">{t.emptyTitle}</h2>
+                <p className="text-sm text-body">{t.emptyNew}</p>
+              </>
             ) : (
-              <p>{filter === "new" ? t.emptyNew : t.emptyOther}</p>
+              <p className="text-sm text-body">{t.emptyOther}</p>
             )}
           </div>
+        ) : (
+          <div className="rounded border border-rule bg-panel shadow-plate">
+            {shown.map((item) => (
+              <InboxCard key={item.id} item={item} options={options} onNotice={setNotice} />
+            ))}
+          </div>
         )}
-
-        {shown.map((item) => (
-          <InboxCard key={item.id} item={item} options={options} onNotice={setNotice} />
-        ))}
       </div>
     </div>
   );
@@ -259,7 +272,9 @@ export function InboxView() {
 
 function Notice({ children, error = false }: { children: React.ReactNode; error?: boolean }) {
   return (
-    <div className={`rounded border px-3 py-2 text-sm ${error ? "border-missing/50 text-missing" : "border-rule-strong text-body"}`}>{children}</div>
+    <div role={error ? "alert" : undefined} className={`rounded border px-3 py-2 text-[13px] ${error ? "border-missing/40 bg-missing/10 text-red-300" : "border-rule-strong text-body"}`}>
+      {children}
+    </div>
   );
 }
 
@@ -314,26 +329,26 @@ function IncomingList({ items }: { items: IncomingItem[] }) {
   const remove = usePhoneInbox((s) => s.removeIncoming);
   const [error, setError] = useState<string | null>(null);
   return (
-    <section className="flex flex-col gap-2 rounded-lg border border-rule bg-panel p-4">
+    <section className="flex flex-col gap-2 rounded border border-rule bg-panel p-4 shadow-plate">
       <div className={engrave}>{t.incomingTitle}</div>
       {items.map((i) => (
         <div key={i.id} className="flex items-center gap-3 text-sm">
-          <StatusDot color="var(--color-warn)" size={6} />
+          <StatusDot color="var(--color-warn)" size={6} glow={false} />
           <div className="min-w-0 flex-1">
             <div className="truncate text-cream">{i.title || (i.itemType === "memo" ? t.memo : t.sketch)}</div>
             <div className="text-xs text-engrave">
-              {t.from(i.phoneName || t.phone, formatDateTime(i.updatedAt))} · {t.incomingLine(i.filesDone, i.fileCount, formatBytes(i.receivedBytes), formatBytes(i.totalBytes))}
+              {t.stillFrom(i.phoneName || t.phone, formatDateTime(i.updatedAt))} · {t.incomingLine(i.filesDone, i.fileCount, formatBytes(i.receivedBytes), formatBytes(i.totalBytes))}
             </div>
           </div>
           <ConfirmButton
             label={
               <>
-                <Trash2 size={14} /> {t.remove}
+                <Trash2 size={14} aria-hidden /> {t.remove}
               </>
             }
             confirmLabel={t.removeConfirm}
             onConfirm={() => void remove(i.id).catch((e) => setError(errorText(e)))}
-            className={btnQuiet}
+            className={btnQuietSm}
           />
         </div>
       ))}
@@ -396,17 +411,21 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
   const loses = removeLoses(item);
 
   return (
-    <article className={`flex flex-col gap-3 rounded-lg border bg-panel p-4 ${isNew ? "border-rule-strong" : "border-rule opacity-80"}`}>
-      <div className="flex items-start gap-3">
-        <Icon size={18} className="mt-0.5 shrink-0 text-engrave" />
+    <article className="flex flex-col gap-3 border-b border-rule px-4 py-3.5 last:border-b-0">
+      <div className="flex items-start gap-3.5">
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-rule-strong bg-raised text-body shadow-plate">
+          <Icon size={16} />
+        </span>
         <div className="min-w-0 flex-1">
-          <div className={engrave}>{kindLabel}</div>
-          <div className="truncate font-medium text-cream">{item.title || (item.itemType === "idea" ? item.text.split("\n")[0] : item.itemType === "sketch" ? sketchName(item) : item.files[0]?.name) || kindLabel}</div>
-          <div className="text-xs text-engrave">{t.from(item.phoneName || t.phone, formatDateTime(item.receivedAt ?? item.createdAt))}</div>
+          <div className="truncate font-semibold text-cream">{item.title || (item.itemType === "idea" ? item.text.split("\n")[0] : item.itemType === "sketch" ? sketchName(item) : item.files[0]?.name) || kindLabel}</div>
+          <div className="text-[13px] leading-[18px] text-engrave">
+            {t.from(kindLabel, item.phoneName || t.phone, formatDateTime(item.receivedAt ?? item.createdAt))}
+            {item.target && isNew && aimed ? ` ${t.forSong(aimed.title)}` : ""}
+          </div>
         </div>
         {!isNew && (
-          <span className="flex shrink-0 items-center gap-1.5 text-xs text-body">
-            <StatusDot color={item.status === "filed" ? "var(--color-ok)" : "var(--color-engrave)"} size={6} />
+          <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-body">
+            <StatusDot color={item.status === "filed" ? "var(--color-ok)" : "var(--color-engrave)"} size={6} glow={false} />
             {item.status === "dismissed"
               ? t.dismissed
               : item.itemType === "sketch" && !filedTarget
@@ -426,7 +445,7 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
         )}
       </div>
 
-      {item.itemType === "idea" && item.text && <p className="whitespace-pre-wrap rounded bg-chassis px-3 py-2 text-sm text-body">{item.text}</p>}
+      {item.itemType === "idea" && item.text && <p className="whitespace-pre-wrap rounded bg-well px-3 py-2 text-sm text-body">{item.text}</p>}
       {/* What the sharing app sent with the files (BandLab's words and link). */}
       {item.itemType !== "idea" && item.text && (
         <p className="whitespace-pre-wrap break-words text-xs text-engrave">
@@ -456,12 +475,12 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
 
       {missing && <Notice error>{t.missing}</Notice>}
 
-      {item.target && isNew && <div className="text-xs text-body">{aimed ? t.aimedAt(aimed.title) : t.aimedGone(item.target.title || item.target.id)}</div>}
+      {item.target && isNew && !aimed && <div className="text-[13px] text-warn">{t.aimedGone(item.target.title || item.target.id)}</div>}
 
       {isNew && !missing && item.itemType === "idea" && (
         <div className="flex flex-wrap items-center gap-2">
           <TargetSelect options={options} value={targetKey} onChange={setTargetKey} />
-          <button className={btnPrimary} disabled={busy || !chosen} onClick={() => chosen && void run(() => fileIdea(item, chosen))}>
+          <button className={btnSm} disabled={busy || !chosen} onClick={() => chosen && void run(() => fileIdea(item, chosen))}>
             {busy ? t.working : t.addToNote}
           </button>
         </div>
@@ -471,7 +490,7 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <TargetSelect options={options} value={targetKey} onChange={setTargetKey} />
-            <button className={btnPrimary} disabled={busy || !chosen} onClick={() => chosen && void run(() => attachMemo(item, chosen))}>
+            <button className={btnSm} disabled={busy || !chosen} onClick={() => chosen && void run(() => attachMemo(item, chosen))}>
               {busy ? t.working : t.attach}
             </button>
           </div>
@@ -485,7 +504,7 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
           {aimedSong && (
             <div className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">
-                <button className={btnPrimary} disabled={busy} onClick={() => void run(() => attachMemo(item, aimedSong))}>
+                <button className={btnSm} disabled={busy} onClick={() => void run(() => attachMemo(item, aimedSong))}>
                   {busy ? t.working : t.attachTo(aimedSong.title)}
                 </button>
                 <span className="text-xs text-engrave">{t.attachToHint}</span>
@@ -512,7 +531,7 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
                 </select>
               </label>
               <button
-                className={aimedSong ? btn : btnPrimary}
+                className={btnSm}
                 disabled={busy || !name.trim() || !folder}
                 onClick={() =>
                   void run(async () => {
@@ -529,7 +548,7 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
           <div className="flex flex-wrap items-center gap-2 text-xs text-body">
             {t.orAttach}
             <TargetSelect options={options} value={targetKey.startsWith("song:") ? targetKey : ""} onChange={setTargetKey} songsOnly />
-            <button className={btn} disabled={busy || chosen?.kind !== "song"} onClick={() => chosen && void run(() => attachMemo(item, chosen))}>
+            <button className={btnSm} disabled={busy || chosen?.kind !== "song"} onClick={() => chosen && void run(() => attachMemo(item, chosen))}>
               {t.attach}
             </button>
           </div>
@@ -540,40 +559,40 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
 
       <div className="flex flex-wrap items-center gap-2">
         {filedSong && (
-          <button className={btn} onClick={() => openDetail(filedSong)}>
-            <FolderOpen size={14} /> {t.openSong}
+          <button className={btnSm} onClick={() => openDetail(filedSong)}>
+            <FolderOpen size={14} aria-hidden /> {t.openSong}
           </button>
         )}
         {shownAt && (
-          <button className={btnQuiet} disabled={busy} onClick={() => void run(() => api.revealInFileManager(shownAt))}>
-            <FolderOpen size={14} /> {t.reveal}
+          <button className={btnQuietSm} disabled={busy} onClick={() => void run(() => api.revealInFileManager(shownAt))}>
+            <FolderOpen size={14} aria-hidden /> {t.reveal}
           </button>
         )}
         {canFileElsewhere(item) && (
-          <button className={btnQuiet} disabled={busy} title={t.fileElsewhereHint} onClick={() => void run(() => restore(item))}>
-            <Undo2 size={14} /> {t.fileElsewhere}
+          <button className={btnQuietSm} disabled={busy} title={t.fileElsewhereHint} onClick={() => void run(() => restore(item))}>
+            <Undo2 size={14} aria-hidden /> {t.fileElsewhere}
           </button>
         )}
         {isNew && !missing && (
-          <button className={btnQuiet} disabled={busy} onClick={() => void run(() => dismiss(item))}>
+          <button className={btnQuietSm} disabled={busy} onClick={() => void run(() => dismiss(item))}>
             {t.dismiss}
           </button>
         )}
         {item.status === "dismissed" && (
-          <button className={btnQuiet} disabled={busy} onClick={() => void run(() => restore(item))}>
-            <Undo2 size={14} /> {t.restore}
+          <button className={btnQuietSm} disabled={busy} onClick={() => void run(() => restore(item))}>
+            <Undo2 size={14} aria-hidden /> {t.restore}
           </button>
         )}
         <span className="ml-auto" title={loses === "only" ? t.removeOnly : t.removeKept}>
           <ConfirmButton
             label={
               <>
-                <Trash2 size={14} /> {t.remove}
+                <Trash2 size={14} aria-hidden /> {t.remove}
               </>
             }
             confirmLabel={loses === "only" && item.itemType !== "idea" ? t.removeOnlyConfirm : t.removeConfirm}
             onConfirm={() => void run(() => remove(item))}
-            className={btnQuiet}
+            className={btnQuietSm}
             disabled={busy}
           />
         </span>

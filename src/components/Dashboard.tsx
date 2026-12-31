@@ -671,7 +671,7 @@ function MyDashboard({ editing }: { editing: boolean }) {
 /** Every save (current file + each backup) is a real work session, bucketed
  * by calendar day over the last ACTIVITY_WEEKS weeks, with the streaks. The
  * curve and the heatmap both draw from this. */
-function useStudioDays() {
+export function useStudioDays() {
   const songs = useVisibleSongs();
   const lastSave = useMemo(() => Math.max(0, ...songs.map(lastSaveMs)), [songs]);
   const stats = useMemo(() => {
@@ -749,7 +749,7 @@ function StudioStats({ activeDays, streak, longest, busiest, lastSave }: Pick<Re
 }
 
 /** Saves per week as one curve over the last year. */
-function ActivityCurve() {
+export function ActivityCurve({ bare = false }: { bare?: boolean }) {
   const openDetail = useAppStore((s) => s.openDetail);
   const [hover, setHover] = useState<number | null>(null);
   const t = tr(T);
@@ -843,13 +843,13 @@ function ActivityCurve() {
           </div>
         )}
       </div>
-      <StudioStats {...stats} />
+      {!bare && <StudioStats {...stats} />}
     </div>
   );
 }
 
 /** GitHub-style calendar: one cell per day, lit by how many saves it had. */
-function ActivityHeatmap() {
+export function ActivityHeatmap({ bare = false }: { bare?: boolean }) {
   const openDetail = useAppStore((s) => s.openDetail);
   const [hover, setHover] = useState<{ day: number; x: number; y: number } | null>(null);
   const t = tr(T);
@@ -895,7 +895,7 @@ function ActivityHeatmap() {
             </div>
           ))}
         </div>
-        <StudioStats {...stats} />
+        {!bare && <StudioStats {...stats} />}
       </div>
       <div className="mt-2 flex items-center gap-1 text-[10px] text-engrave">
         {t.less}
@@ -986,7 +986,7 @@ function PitchesCard() {
   );
 }
 
-function usePluginStats() {
+export function usePluginStats() {
   const songs = useVisibleSongs();
   return useMemo(() => {
     // count = songs using it; missingCount = songs where it didn't resolve
