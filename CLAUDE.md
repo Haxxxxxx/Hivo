@@ -60,7 +60,7 @@ Before building or restyling any UI:
 - The code is the source, the artifact follows it: `src/ui` (components), `src/theme.css` (tokens) and
   `.design-sync/conventions.md` (its README). After changing any of them, re-sync the artifact from
   the code (rebuild `components/bundle.js` / `bundle.css`, update the changed types, READMEs and tokens,
-  record the commit in `tokens.json` `meta`). Last re-sync: `main@3d5b2d9` (V2 shared controls, #281: buttons, fields, the stage menu, seven new components, nine tokens, re-hashed Plex Mono fonts), 2026-12-30; how to rebuild the bundle in `.design-sync/NOTES.md`.
+  record the commit in `tokens.json` `meta`). Last re-sync: `main@d524a62` (V2 redesign merged, #284-#295: `MenuButton`, `MixdownText`, `KitText`, `DawBadge` with hand-written cards, `Tabs` `small`, new bundle and stylesheet; no token or font change), 2026-12-31; how to rebuild the bundle in `.design-sync/NOTES.md`.
 
 ## Commands
 - `npm ci && npm run tauri dev`: run the app. Setup per OS: [SETUP.md](SETUP.md).
