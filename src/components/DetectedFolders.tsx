@@ -73,7 +73,7 @@ export function DetectedFolders({ compact = false }: { compact?: boolean }) {
       ) : (
         <ul className="flex flex-col gap-1.5" aria-label={t.listLabel}>
           {detected.map((f) => (
-            <li key={f.path} className="flex items-center gap-3 rounded-md border border-rule bg-raised px-3 py-2 text-sm">
+            <li key={f.path} className="flex items-center gap-3 rounded border border-rule bg-raised px-3 py-2 text-sm">
               <span className="w-28 shrink-0 font-medium text-cream">{f.daw}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-mono text-xs text-body" title={f.path}>
@@ -84,7 +84,7 @@ export function DetectedFolders({ compact = false }: { compact?: boolean }) {
                 </span>
               </span>
               {f.linked ? (
-                <span className="flex shrink-0 items-center gap-1 text-xs text-emerald-300">
+                <span className="flex shrink-0 items-center gap-1 text-xs text-ok">
                   <Check size={13} /> {t.linked}
                 </span>
               ) : (

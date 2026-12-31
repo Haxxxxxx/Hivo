@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Archive, FolderSearch, LayoutTemplate, List, RefreshCw, Search, SquareKanban, Star, Table2, TriangleAlert } from "lucide-react";
+import { Archive, FolderSearch, LayoutTemplate, List, RefreshCw, Search, SquareKanban, Star, Table2, TriangleAlert } from "lucide-react";
 import { useAppStore, type StatusFilter } from "../../store/useAppStore";
 import { usePipelineView, type PipelineViewKind } from "../../store/usePipelineView";
 import { usePreview } from "../../lib/preview";
@@ -9,13 +9,14 @@ import { isNetworkPath } from "../../lib/relink";
 import { applySongFilters, filtersActive, meterLit, stageCounts, tagCounts, type SongFilters } from "../../lib/songFilters";
 import { STATUSES, UNSORTED, folderLabel } from "../../lib/songs";
 import { errorText } from "../../lib/errors";
+import { NoMatchCard, ScanningStrip, UnreachableStrip } from "../states/SongStates";
 import { EmptyLibrary, useVisibleSongs } from "../LibraryView";
 import { PipelineBoard } from "../pipeline/PipelineBoard";
 import { PipelineList } from "../pipeline/PipelineList";
 import { BoardSwitcher } from "../pipeline/shared";
 import { PipelineSourceProvider } from "../pipeline/source";
 import { useMineSource } from "../pipeline/mine";
-import { ConfirmButton, MenuButton, PageHeader, ViewSwitch, btn, btnSm, engrave } from "../../ui";
+import { MenuButton, PageHeader, ViewSwitch, btn, btnSm, engrave } from "../../ui";
 import { NowPlaying } from "./NowPlaying";
 import { SelectionBar } from "./SelectionBar";
 import { FolderPane, SongsTable } from "./SongsTable";
@@ -55,9 +56,12 @@ const T = dict(
     noMatchBody: "Nothing in your library fits this search and these filters.",
     clearFilters: "Clear search and filters",
     scanning: "Scanning your project folders…",
-    unreachable: (folder: string) => `${folder} isn't reachable right now (unplugged drive or moved folder). Its songs are hidden until it's back; their stages, notes and credits are kept.`,
-    unreachableNetwork: (folder: string) =>
-      `${folder} is a network path: Hivo never opens one directly (on Windows that would send your sign-in to that computer). Map the share to a drive letter (or mount it) and link that instead. Its songs' stages, notes and credits are kept.`,
+    scanHint: "Songs appear as they are read",
+    unreachableTitle: "A project folder can't be read",
+    unreachableBody: "Its drive may be unplugged or the folder was moved. Its songs are hidden until it's back; their stages, notes and credits are kept, and nothing was deleted.",
+    unreachableNetworkTitle: "A linked folder is a network path",
+    unreachableNetworkBody:
+      `Hivo never opens one directly (on Windows that would send your sign-in to that computer). Map the share to a drive letter (or mount it) and link that instead. Its songs' stages, notes and credits are kept.`,
     skippedLinks: (n: number, example: string) =>
       `${n === 1 ? "1 folder" : `${n} folders`} inside your linked folders ${n === 1 ? "is a shortcut" : "are shortcuts"} (symlink or junction), like ${example}. Hivo doesn't follow ${n === 1 ? "it" : "them"}, so the songs in ${n === 1 ? "it aren't" : "them aren't"} listed: link the real folder in Settings instead.`,
     retry: "Retry",
@@ -99,9 +103,12 @@ const T = dict(
     noMatchBody: "Rien dans ta bibliothèque ne correspond à cette recherche et à ces filtres.",
     clearFilters: "Effacer la recherche et les filtres",
     scanning: "Scan de tes dossiers de projets…",
-    unreachable: (folder: string) => `${folder} est injoignable pour l'instant (disque débranché ou dossier déplacé). Ses sons sont masqués jusqu'à son retour ; leurs étapes, notes et crédits sont gardés.`,
-    unreachableNetwork: (folder: string) =>
-      `${folder} est un chemin réseau : Hivo n'en ouvre jamais directement (sous Windows, ça enverrait ton identifiant à cet ordinateur). Associe le partage à une lettre de lecteur (ou monte-le) et lie celle-ci à la place. Les étapes, notes et crédits de ses sons sont gardés.`,
+    scanHint: "Les sons apparaissent au fur et à mesure",
+    unreachableTitle: "Un dossier de projets est illisible",
+    unreachableBody: "Son disque est peut-être débranché, ou le dossier a été déplacé. Ses sons sont masqués jusqu'à son retour ; leurs étapes, notes et crédits sont gardés, et rien n'a été supprimé.",
+    unreachableNetworkTitle: "Un dossier lié est un chemin réseau",
+    unreachableNetworkBody:
+      `Hivo n'en ouvre jamais directement (sous Windows, ça enverrait ton identifiant à cet ordinateur). Associe le partage à une lettre de lecteur (ou monte-le) et lie celle-ci à la place. Les étapes, notes et crédits de ses sons sont gardés.`,
     skippedLinks: (n: number, example: string) =>
       `${n === 1 ? "1 dossier" : `${n} dossiers`} dans tes dossiers liés ${n === 1 ? "est un raccourci" : "sont des raccourcis"} (lien symbolique ou jonction), comme ${example}. Hivo ne ${n === 1 ? "le" : "les"} suit pas, donc ${n === 1 ? "ses sons ne sont pas listés" : "leurs sons ne sont pas listés"} : lie plutôt le vrai dossier dans Réglages.`,
     retry: "Réessayer",
@@ -327,20 +334,22 @@ export function SongsView() {
         </div>
       )}
 
+      {scanning && !demoMode && <ScanningStrip label={t.scanning} hint={t.scanHint} skeleton={table && shown.length === 0} />}
       {!demoMode &&
-        unreachable.map((folder) => (
-          <div key={folder} role="status" className="flex shrink-0 flex-wrap items-center gap-2 rounded border border-warn/40 bg-panel px-3 py-2 text-[13px] text-cream">
-            <AlertTriangle size={14} className="shrink-0 text-warn" />
-            <span className="min-w-0 flex-1 break-all">{isNetworkPath(folder) ? t.unreachableNetwork(folder) : t.unreachable(folder)}</span>
-            <button onClick={doRescan} disabled={scanning} className={btnSm}>
-              {t.retry}
-            </button>
-            <button onClick={() => repointFolder(folder).catch((e) => setError(errorText(e)))} title={t.repointTitle} className={btnSm}>
-              {t.repoint}
-            </button>
-            <ConfirmButton label={t.unlink} confirmLabel={t.unlinkConfirm} onConfirm={() => removeWatchedFolder(folder).catch((e) => setError(errorText(e)))} className={btnSm} />
-          </div>
-        ))}
+        unreachable.map((folder) => {
+          const network = isNetworkPath(folder);
+          return (
+            <UnreachableStrip
+              key={folder}
+              title={network ? t.unreachableNetworkTitle : t.unreachableTitle}
+              folder={folder}
+              body={network ? t.unreachableNetworkBody : t.unreachableBody}
+              retry={{ label: t.retry, run: doRescan, disabled: scanning }}
+              repoint={{ label: t.repoint, title: t.repointTitle, run: () => void repointFolder(folder).catch((e) => setError(errorText(e))) }}
+              unlink={{ label: t.unlink, confirm: t.unlinkConfirm, run: () => void removeWatchedFolder(folder).catch((e) => setError(errorText(e))) }}
+            />
+          );
+        })}
       {!demoMode && skippedLinks.count > 0 && (
         <div role="status" className="flex shrink-0 items-center gap-2 rounded border border-rule px-3 py-2 text-[13px] text-engrave">
           <FolderSearch size={14} className="shrink-0" />
@@ -361,20 +370,14 @@ export function SongsView() {
           <div className="min-w-0 flex-1 overflow-auto">
             {shown.length > 0 ? (
               <SongsTable songs={shown} all={librarySongs} />
-            ) : scanning ? (
-              <p className="py-6 text-sm text-engrave">{t.scanning}</p>
-            ) : (
-              <div className="flex max-w-[560px] flex-col items-start gap-3 rounded border border-rule bg-panel p-7 shadow-plate">
-                <h2 className="font-display text-[22px] font-semibold uppercase leading-[26px] tracking-[0.01em] text-cream">{t.noMatch}</h2>
-                <p className="text-sm text-body">{t.noMatchBody}</p>
-                {(active || showArchived) && (
-                  <button onClick={resetLibraryFilters} className={btn}>
-                    {t.clearFilters}
-                  </button>
-                )}
-              </div>
+            ) : scanning && !demoMode ? null : (
+              <NoMatchCard title={t.noMatch} body={t.noMatchBody} clearLabel={t.clearFilters} onClear={active || showArchived ? resetLibraryFilters : undefined} />
             )}
           </div>
+        </div>
+      ) : active && shown.length === 0 && !scanning ? (
+        <div className="min-h-0 flex-1">
+          <NoMatchCard title={t.noMatch} body={t.noMatchBody} clearLabel={t.clearFilters} onClear={resetLibraryFilters} />
         </div>
       ) : (
         <>
