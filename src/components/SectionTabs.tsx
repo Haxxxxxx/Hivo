@@ -8,15 +8,12 @@ import { dict, tr } from "../i18n";
 
 const T = dict(
   {
-    albums: "All releases",
-    calendar: "By date",
     leftovers: "Leftovers",
     duplicates: "Duplicates",
     crewBoard: "Songs",
     crewReleases: "Releases",
     crewMembers: "Members",
     crewSettings: "Settings",
-    releases: "Releases",
     cleanup: "Cleanup",
     crew: "Crew",
     activeCrew: "Active crew",
@@ -25,15 +22,12 @@ const T = dict(
     notSynced: "Not synced yet",
   },
   {
-    albums: "Toutes les sorties",
-    calendar: "Par date",
     leftovers: "Restes",
     duplicates: "Doublons",
     crewBoard: "Sons",
     crewReleases: "Sorties",
     crewMembers: "Membres",
     crewSettings: "Réglages",
-    releases: "Sorties",
     cleanup: "Nettoyage",
     crew: "Crew",
     activeCrew: "Crew actif",
@@ -43,7 +37,7 @@ const T = dict(
   },
 );
 
-type TabView = "albums" | "calendar" | "leftovers" | "duplicates" | "crewBoard" | "crewReleases" | "crewMembers" | "crewSettings";
+type TabView = "leftovers" | "duplicates" | "crewBoard" | "crewReleases" | "crewMembers" | "crewSettings";
 
 /** The screens of the destination you are in, as tabs above the page. A
  * destination with one screen has none. The crew's tabs also carry which
@@ -51,15 +45,14 @@ type TabView = "albums" | "calendar" | "leftovers" | "duplicates" | "crewBoard" 
 export function SectionTabs() {
   const view = useAppStore((s) => s.view);
   const setView = useAppStore((s) => s.setView);
-  const openAlbum = useAppStore((s) => s.openAlbum);
   const owner = useIsCrewOwner();
   const inCrew = useInCrew();
   const t = tr(T);
   const section = sectionOf(view);
   const views = tabsFor(view, owner) as TabView[];
   if (views.length === 0 || (section === "crew" && !inCrew)) return null;
-  const label = section === "releases" ? t.releases : section === "cleanup" ? t.cleanup : t.crew;
-  const go = (id: View) => (id === "albums" ? openAlbum(null) : setView(id));
+  const label = section === "cleanup" ? t.cleanup : t.crew;
+  const go = (id: View) => setView(id);
 
   return (
     <div className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-2 px-6 pt-5">

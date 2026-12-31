@@ -17,7 +17,7 @@ import { AlbumsView } from "./components/AlbumsView";
 import { PeopleView } from "./components/PeopleView";
 import { SettingsView } from "./components/SettingsView";
 import { LaunchKitView } from "./components/LaunchKitView";
-import { CalendarView } from "./components/CalendarView";
+import { ReleasesView } from "./components/releases/ReleasesView";
 import { RenderPanel } from "./components/RenderPanel";
 import { PackageConfirm, PackagePanel } from "./components/PackagePanel";
 import { ProjectDrawer } from "./components/ProjectDrawer";
@@ -436,7 +436,7 @@ export default function App() {
         {view === "albums" && <AlbumsView />}
         {view === "people" && <PeopleView />}
         {view === "launch" && <LaunchKitView />}
-        {view === "calendar" && <CalendarView />}
+        {view === "calendar" && <ReleasesView />}
         {view === "settings" && <SettingsView />}
         {view === "digger" && <DiggerView />}
         {view === "inbox" && <InboxView />}

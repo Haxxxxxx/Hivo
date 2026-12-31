@@ -58,7 +58,9 @@ describe("the menu's destinations", () => {
   it("shows tabs only where a destination has several screens", () => {
     expect(tabsFor("library", false)).toEqual([]);
     expect(tabsFor("song", false)).toEqual([]);
-    expect(tabsFor("albums", false)).toEqual(["albums", "calendar"]);
+    expect(tabsFor("albums", false)).toEqual([]);
+    expect(tabsFor("calendar", false)).toEqual([]);
+    expect(tabsFor("leftovers", false)).toEqual(["leftovers", "duplicates"]);
     expect(tabsFor("digger", false)).toEqual([]);
   });
 

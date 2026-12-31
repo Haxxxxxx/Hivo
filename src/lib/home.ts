@@ -25,23 +25,26 @@ export interface HomeRelease {
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
+/** Where one release stands: its tracks, how many are finished, how many
+ * kits are accepted, and how far its date is (negative once it's out). */
+export function releaseOverview(album: Album, songs: ProjectInfo[], ws: Workspace, today = new Date()): HomeRelease {
+  const byPath = new Map(songs.map((p) => [p.path, p]));
+  const tracks = album.trackPaths.map((p) => byPath.get(p)).filter((p): p is ProjectInfo => !!p);
+  const dateMs = localDayMs(album.releaseDate);
+  return {
+    album,
+    tracks,
+    finished: tracks.filter((t) => isFinished(ws.songs[t.path]?.status)).length,
+    kitsAccepted: tracks.filter((t) => isKitAccepted(t, ws.songs[t.path], ws.albums)).length,
+    dateMs,
+    daysAway: dateMs === null ? null : Math.round((dateMs - startOfDay(today)) / DAY),
+  };
+}
+
 /** Releases that aren't out yet: dated ones soonest first (today counts),
  * then the ones with no date, in the order they were made. */
 export function homeReleases(songs: ProjectInfo[], ws: Workspace, today = new Date(), max = MAX_HOME_RELEASES): HomeRelease[] {
-  const byPath = new Map(songs.map((p) => [p.path, p]));
-  const todayMs = startOfDay(today);
-  const all = ws.albums.map((album): HomeRelease => {
-    const tracks = album.trackPaths.map((p) => byPath.get(p)).filter((p): p is ProjectInfo => !!p);
-    const dateMs = localDayMs(album.releaseDate);
-    return {
-      album,
-      tracks,
-      finished: tracks.filter((t) => isFinished(ws.songs[t.path]?.status)).length,
-      kitsAccepted: tracks.filter((t) => isKitAccepted(t, ws.songs[t.path], ws.albums)).length,
-      dateMs,
-      daysAway: dateMs === null ? null : Math.round((dateMs - todayMs) / DAY),
-    };
-  });
+  const all = ws.albums.map((album) => releaseOverview(album, songs, ws, today));
   const dated = all.filter((r) => r.daysAway !== null && r.daysAway >= 0).sort((a, b) => (a.daysAway ?? 0) - (b.daysAway ?? 0));
   const undated = all.filter((r) => r.daysAway === null).sort((a, b) => a.album.createdAtMs - b.album.createdAtMs);
   return [...dated, ...undated].slice(0, max);
