@@ -4,6 +4,7 @@ import {
   appendIdea,
   bandlabLink,
   canFileElsewhere,
+  isProdLink,
   filedPath,
   removeLoses,
   isOpaqueName,
@@ -174,5 +175,14 @@ describe("filed items: where they are and what Remove loses", () => {
     expect(canFileElsewhere(item({ itemType: "memo", status: "filed" }))).toBe(true);
     expect(canFileElsewhere(item({ itemType: "sketch", status: "filed" }))).toBe(false);
     expect(canFileElsewhere(item({ itemType: "idea", status: "new" }))).toBe(false);
+  });
+
+  it("knows a prod link from an idea, and never files a saved one elsewhere", () => {
+    const link = "https://www.youtube.com/watch?v=aBcD1234xyz";
+    expect(isProdLink(item({ itemType: "idea", link, text: link }))).toBe(true);
+    expect(isProdLink(item({ itemType: "idea" }))).toBe(false);
+    expect(isProdLink(item({ itemType: "idea", link: null }))).toBe(false);
+    expect(isProdLink(item({ itemType: "memo", link }))).toBe(false);
+    expect(canFileElsewhere(item({ itemType: "idea", status: "filed", link }))).toBe(false);
   });
 });

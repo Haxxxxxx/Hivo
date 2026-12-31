@@ -203,6 +203,24 @@ pub fn write_lead(folder: &Path, lead: &Lead, date: &str) -> Result<PathBuf, Str
     Ok(path)
 }
 
+/// A lead for `url` is already saved in `folder`'s `_leads` (same hash).
+pub fn has_lead(folder: &Path, url: &str) -> bool {
+    saved_file(&folder.join(LEADS_DIR), &lead_hash(url)).is_some()
+}
+
+/// A YouTube link sent from the phone, saved as a lead: the link and the
+/// title the phone had (may be empty: the file then says "Lead", read back
+/// as no title). Same writer and rules as a lead saved from the Digger.
+/// Never rewrites a lead that is already there.
+pub fn write_phone_lead(folder: &Path, url: &str, title: &str) -> Result<PathBuf, String> {
+    // Already saved (from the Digger, with its facts): left exactly as it is.
+    if let Some(existing) = saved_file(&folder.join(LEADS_DIR), &lead_hash(url)) {
+        return Ok(existing);
+    }
+    let lead = Lead { url: url.to_string(), title: title.to_string(), producer: String::new(), year: String::new(), source: LeadSource::Youtube, bpm: None, key: None, traits: Vec::new(), summary: None }.sanitized()?;
+    write_lead(folder, &lead, &today())
+}
+
 /// A lead file bigger than this isn't one of ours: skipped.
 const MAX_LEAD_FILE: u64 = 64 * 1024;
 

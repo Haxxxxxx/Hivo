@@ -144,6 +144,7 @@ pub fn run() {
             phone_sync::phone_sync_repair,
             phone_sync::phone_sync_confirm,
             phone_sync::phone_inbox_link_memo,
+            phone_sync::phone_inbox_save_prod,
             phone_sync::phone_sync_reply,
             phone_sync::phone_sync_set_demo,
             phone_sync::phone_inbox_list,

@@ -28,6 +28,10 @@ export type Idea = {
   /** What the desktop did with it; filed/dismissed ideas can't be edited. */
   status: DesktopStatus | null;
   filedTo: string | null;
+  /** A prod added from a YouTube link (src/lib/prodLink.ts): the canonical
+   * address, also kept as `text`. It goes through /v1/prods, not /v1/ideas,
+   * and is never edited. Null for an idea. */
+  link: string | null;
 };
 
 export const isEmptyIdea = (i: Pick<Idea, "title" | "text">): boolean => !i.title.trim() && !i.text.trim();
@@ -38,7 +42,7 @@ export function newId(random: (n: number) => Uint8Array): string {
   return Array.from(random(12), (b) => "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"[b & 63]).join("");
 }
 
-export function createIdea(id: string, now: number, init: Partial<Pick<Idea, "title" | "text" | "target">> = {}): Idea {
+export function createIdea(id: string, now: number, init: Partial<Pick<Idea, "title" | "text" | "target" | "link">> = {}): Idea {
   return {
     id,
     title: clip(init.title ?? "", MAX_TITLE_CHARS),
@@ -50,13 +54,14 @@ export function createIdea(id: string, now: number, init: Partial<Pick<Idea, "ti
     deleted: false,
     status: null,
     filedTo: null,
+    link: init.link ?? null,
   };
 }
 
 /** An edit; a locked idea (filed/dismissed on the desktop) doesn't change. */
 export function editIdea(ideas: Idea[], id: string, patch: Partial<Pick<Idea, "title" | "text" | "target">>, now: number): Idea[] {
   return ideas.map((i) => {
-    if (i.id !== id || isLocked(i)) return i;
+    if (i.id !== id || isLocked(i) || i.link) return i;
     const next = {
       ...i,
       ...patch,
@@ -77,10 +82,11 @@ export function deleteIdea(ideas: Idea[], id: string, now: number): Idea[] {
   });
 }
 
-/** What to push: changed since sent, not empty (unless it's a delete), at most MAX_IDEAS_PER_PUSH. */
+/** What to push: changed since sent, not empty (unless it's a delete), at most MAX_IDEAS_PER_PUSH.
+ * A prod link goes through /v1/prods (prodLink.ts); only its delete comes here. */
 export function ideasToPush(ideas: Idea[]): Idea[] {
   return ideas
-    .filter((i) => !isLocked(i) && (i.sentAt === null || i.updatedAt > i.sentAt) && (i.deleted || !isEmptyIdea(i)))
+    .filter((i) => !isLocked(i) && (i.sentAt === null || i.updatedAt > i.sentAt) && (i.deleted || !isEmptyIdea(i)) && (!i.link || i.deleted))
     .slice(0, MAX_IDEAS_PER_PUSH);
 }
 
@@ -158,6 +164,7 @@ export function parseIdea(raw: unknown): Idea | null {
     deleted: r.deleted === true,
     status,
     filedTo: typeof r.filedTo === "string" ? r.filedTo : null,
+    link: typeof r.link === "string" && /^https:\/\/www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}$/.test(r.link) ? r.link : null,
   };
 }
 

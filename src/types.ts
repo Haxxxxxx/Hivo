@@ -1025,9 +1025,12 @@ export interface InboxItem {
   /** "song" (a new sketch song), "folder" (copied into a song's folder),
    * "link" (a memo linked to a beat/prod, copied into `_memos`); null when
    * filed before this was recorded. */
-  filedAs: "song" | "folder" | "link" | null;
+  filedAs: "song" | "folder" | "link" | "prod" | null;
   /** The durable copy of a memo linked to a beat or a prod. */
   copiedTo: string | null;
+  /** A YouTube link the phone sent as a prod (`/v1/prods`): an idea-type
+   * item; saved as a lead (`filedAs: "prod"`) or waiting for "Save to prods". */
+  link?: string | null;
   files: InboxFile[];
 }
 

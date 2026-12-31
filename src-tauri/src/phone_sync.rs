@@ -90,7 +90,7 @@ const REPLAY_COMPACT_EVERY: usize = 10_000;
 pub const REQUEST_EVENT: &str = "phone-sync-request";
 const FORWARDED: [&str; 2] = ["/v1/snapshot", "/v1/notes"];
 /// v1.1 (step 4): answered here from the phone inbox (crate::phone_inbox).
-const INBOX_PATHS: [&str; 5] = ["/v1/ideas", "/v1/upload/start", "/v1/upload/chunk", "/v1/upload/finish", "/v1/inbox"];
+const INBOX_PATHS: [&str; 6] = ["/v1/ideas", "/v1/prods", "/v1/upload/start", "/v1/upload/chunk", "/v1/upload/finish", "/v1/inbox"];
 pub const INBOX_EVENT: &str = "phone-inbox-changed";
 /// Progress events (upload start/chunk/finish) at most this often, per item,
 /// with a trailing one so the last progress always shows.
@@ -689,6 +689,11 @@ pub trait Host: Send + Sync {
     }
     /// A phone with a newer Hivo (major.minor) said hello.
     fn phone_newer(&self) {}
+    /// The beats folders saved in Settings (a prod link's lead goes into the
+    /// first). Read from settings at each request, never from the phone.
+    fn beat_folders(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 /// One item's progress throttle (`next` = when an event may go, `scheduled`
@@ -1469,6 +1474,13 @@ fn answer_inbox(inner: &Inner, host: &dyn Host, path: &str, device_id: &str, pho
             }
             r
         }
+        "/v1/prods" => {
+            let r = inner.inbox.push_prods(device_id, phone, body, now, &host.beat_folders());
+            if r.is_ok() {
+                host.inbox_changed();
+            }
+            r
+        }
         "/v1/upload/start" => inner.inbox.upload_start(device_id, phone, body, now).inspect(|_| inner.inbox_progress(host, &item)),
         "/v1/upload/chunk" => inner.inbox.upload_chunk(device_id, body).inspect(|_| inner.inbox_progress(host, &item)),
         "/v1/upload/finish" => inner.inbox.upload_finish(device_id, body, now).map(|(v, ready)| {
@@ -1541,6 +1553,9 @@ impl Host for TauriHost {
     }
     fn phone_newer(&self) {
         let _ = self.app.emit(PHONE_NEWER_EVENT, ());
+    }
+    fn beat_folders(&self) -> Vec<PathBuf> {
+        crate::scope::Scope::load(&self.app).map(|s| s.beat_folders().to_vec()).unwrap_or_default()
     }
 }
 
@@ -2087,6 +2102,16 @@ pub fn phone_inbox_mark(app: AppHandle, id: String, status: String, filed_to: Op
     state_inner(&app)?.inbox.mark(&id, status, filed_to)
 }
 
+/// "Save to prods" on a YouTube link that waited in the inbox: its lead is
+/// written into the first beats folder (from settings) and the item filed.
+#[tauri::command]
+pub async fn phone_inbox_save_prod(app: AppHandle, id: String) -> Result<String, String> {
+    let scope = crate::scope::Scope::load(&app)?;
+    let folder = scope.beat_folders().first().cloned().ok_or_else(|| String::from(app_err("lead.noBeatFolder", "Add a beats folder in Settings first.")))?;
+    let inner = state_inner(&app)?;
+    tauri::async_runtime::spawn_blocking(move || inner.inbox.save_prod(&id, &folder)).await.map_err(|e| app_err("task.failed", format!("saving failed: {e}")))?
+}
+
 /// Removes an item and its files from the inbox (never anything filed into a song folder).
 #[tauri::command]
 pub fn phone_inbox_remove(app: AppHandle, id: String) -> Result<(), String> {
@@ -2571,6 +2596,7 @@ mod tests {
         // Answers like an empty library, so a real phone app can sync against it.
         struct E2eHost {
             inner: Mutex<Option<Arc<Inner>>>,
+            beats: PathBuf,
         }
         impl Host for E2eHost {
             fn forward(&self, request: &ForwardedRequest) -> bool {
@@ -2586,8 +2612,13 @@ mod tests {
             fn desktop_name(&self) -> String {
                 "Test desk".into()
             }
+            fn beat_folders(&self) -> Vec<PathBuf> {
+                vec![self.beats.clone()]
+            }
         }
-        let host = Arc::new(E2eHost { inner: Mutex::new(Some(inner.clone())) });
+        let beats = dir.join("beats");
+        fs::create_dir_all(&beats).unwrap();
+        let host = Arc::new(E2eHost { inner: Mutex::new(Some(inner.clone())), beats });
         start(&inner, host, IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
         fs::write(dir.join("ready"), port.to_string()).unwrap();
         let secs: u64 = std::env::var("HIVO_E2E_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
@@ -3032,6 +3063,7 @@ mod tests {
         // Sample data on the desktop: nothing is received, the status still answers.
         inner.demo.store(true, Ordering::Relaxed);
         assert_eq!(call("/v1/ideas", json!({ "ideas": [{ "id": "i1", "title": "t" }] })), json!({ "ok": false, "error": "demo" }));
+        assert_eq!(call("/v1/prods", json!({ "prods": [{ "id": "p1", "url": "https://www.youtube.com/watch?v=aBcD1234xyz" }] })), json!({ "ok": false, "error": "demo" }));
         assert_eq!(call("/v1/upload/start", json!({ "itemId": "m2", "itemType": "memo", "fileIndex": 0, "fileCount": 1, "name": "a.m4a", "size": 1 }))["error"], "demo");
         assert_eq!(call("/v1/inbox", json!({}))["ok"], true);
         stop(&inner);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FileAudio, FolderOpen, Lightbulb, Mic, Trash2, Undo2 } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { usePhoneInbox } from "../store/usePhoneInbox";
+import { useDigger } from "../store/useDigger";
 import * as api from "../lib/tauri";
 import { audioSrc } from "../lib/tauri";
 import { formatBytes, formatDateTime } from "../lib/format";
@@ -19,6 +20,7 @@ import {
   targetOptions,
   type InboxFilter,
   type TargetOption,
+  isProdLink,
 } from "../lib/phoneInbox";
 import { isSketchAudioName } from "../lib/sketch";
 import type { BeatFile, FiledSketch, IncomingItem, InboxItem, InboxTarget, SavedLead } from "../types";
@@ -48,6 +50,11 @@ const T = dict(
     emptyNew: "On the phone: share a BandLab export to Hivo, record a voice memo, or write an idea.",
     emptyOther: "Nothing here.",
     idea: "Idea",
+    prodLink: "YouTube link",
+    saveProd: "Save to prods",
+    savedProd: "In your saved prods",
+    prodNoFolder: "No beats folder is set, so this link is waiting here. Add one in Settings, then save it.",
+    prodWaiting: "This link couldn't be saved when it arrived. Save it now.",
     memo: "Voice memo",
     sketch: "BandLab export",
     from: (kind: string, phone: string, when: string) => `${kind}. From ${phone}, ${when}.`,
@@ -118,6 +125,11 @@ const T = dict(
     emptyNew: "Sur le téléphone : partage un export BandLab vers Hivo, enregistre un mémo vocal ou écris une idée.",
     emptyOther: "Rien ici.",
     idea: "Idée",
+    prodLink: "Lien YouTube",
+    saveProd: "Enregistrer dans les prods",
+    savedProd: "Dans tes prods enregistrées",
+    prodNoFolder: "Aucun dossier de beats n'est défini, donc ce lien attend ici. Ajoutes-en un dans les Réglages, puis enregistre-le.",
+    prodWaiting: "Ce lien n'a pas pu être enregistré à son arrivée. Enregistre-le maintenant.",
     memo: "Mémo vocal",
     sketch: "Export BandLab",
     from: (kind: string, phone: string, when: string) => `${kind}. De ${phone}, ${when}.`,
@@ -370,6 +382,9 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
   const attachMemo = usePhoneInbox((s) => s.attachMemo);
   const fileSketch = usePhoneInbox((s) => s.fileSketch);
   const dismiss = usePhoneInbox((s) => s.dismiss);
+  const saveProd = usePhoneInbox((s) => s.saveProd);
+  const hasBeatsFolder = useAppStore((s) => (s.settings.beatFolders ?? []).length > 0);
+  const prodLink = isProdLink(item);
   const restore = usePhoneInbox((s) => s.restore);
   const remove = usePhoneInbox((s) => s.remove);
   const openDetail = useAppStore((s) => s.openDetail);
@@ -388,7 +403,7 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
   const isNew = item.status === "new";
   const firstAudio = item.files.find((f) => !f.missing && isSketchAudioName(f.name));
   const Icon = item.itemType === "idea" ? Lightbulb : item.itemType === "memo" ? Mic : FileAudio;
-  const kindLabel = item.itemType === "idea" ? t.idea : item.itemType === "memo" ? t.memo : t.sketch;
+  const kindLabel = prodLink ? t.prodLink : item.itemType === "idea" ? t.idea : item.itemType === "memo" ? t.memo : t.sketch;
 
   async function run(work: () => Promise<unknown>) {
     setBusy(true);
@@ -402,6 +417,11 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
     }
   }
 
+  // The Digger's Saved prods list reads the lead files: refresh it too.
+  const saveProdNow = async () => {
+    await saveProd(item);
+    void useDigger.getState().loadLeads();
+  };
   const chosen = optionFor(options, targetKey);
   const filedTarget = parseTargetKey(item.filedTo);
   const filedTitle = filedTarget ? (options.find((o) => o.kind === filedTarget.kind && o.id === filedTarget.id)?.title ?? t.unknown) : null;
@@ -428,6 +448,8 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
             <StatusDot color={item.status === "filed" ? "var(--color-ok)" : "var(--color-engrave)"} size={6} glow={false} />
             {item.status === "dismissed"
               ? t.dismissed
+              : prodLink
+                ? t.savedProd
               : item.itemType === "sketch" && !filedTarget
                 ? item.filedAs === "folder"
                   ? t.filedFolder
@@ -477,7 +499,18 @@ function InboxCard({ item, options, onNotice }: { item: InboxItem; options: Targ
 
       {item.target && isNew && !aimed && <div className="text-[13px] text-warn">{t.aimedGone(item.target.title || item.target.id)}</div>}
 
-      {isNew && !missing && item.itemType === "idea" && (
+      {isNew && prodLink && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[13px] leading-[18px] text-engrave">{hasBeatsFolder ? t.prodWaiting : t.prodNoFolder}</p>
+          <div>
+            <button className={btnSm} disabled={busy || !hasBeatsFolder} onClick={() => void run(saveProdNow)}>
+              {busy ? t.working : t.saveProd}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isNew && !missing && item.itemType === "idea" && !prodLink && (
         <div className="flex flex-wrap items-center gap-2">
           <TargetSelect options={options} value={targetKey} onChange={setTargetKey} />
           <button className={btnSm} disabled={busy || !chosen} onClick={() => chosen && void run(() => fileIdea(item, chosen))}>

@@ -4,7 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState } from "react";
 import { Alert, AppState, BackHandler, Keyboard, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { onShare, onShareStart, sweepShareCache, takeShared, type Shared } from "./modules/hivo-share";
+import { clearShareCache, onShare, onShareStart, sweepShareCache, takeShared, type Shared } from "./modules/hivo-share";
 import { c } from "./src/captureStrings";
 import { s } from "./src/inboxStrings";
 import { isLoopbackLink, needsYou, savedSince } from "./src/lib/captures";
@@ -33,6 +33,9 @@ import { PairScreen, type PairError, type PairSource } from "./src/screens/PairS
 import { RecordScreen } from "./src/screens/RecordScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { ShareScreen, type IncomingShare } from "./src/screens/ShareScreen";
+import { AddProdScreen, type SharedLink } from "./src/screens/AddProdScreen";
+import { findLink } from "./src/lib/prodLink";
+import { p } from "./src/prodStrings";
 import { addIdea, cancelConfirmation, flush, flushExtras, getState, load, pair, pendingSaves, requestSync, sync, syncOnForeground, useApp, verifyPairing } from "./src/store";
 import { C, FONT } from "./src/theme";
 
@@ -46,7 +49,9 @@ type Route =
   | { name: "pair" }
   | { name: "idea"; id: string; since: number }
   | { name: "record"; target: IdeaTarget | null; since: number; draftId?: string }
-  | { name: "share"; share: IncomingShare; at: number; since: number };
+  | { name: "share"; share: IncomingShare; at: number; since: number }
+  /** A prod from a YouTube link: shared from another app (`shared`), or opened to paste one. */
+  | { name: "prod"; shared: SharedLink | null; at: number };
 
 const fromNative = (sh: Shared): IncomingShare => ({ files: sh.files, skipped: sh.skipped, text: sh.text, subject: sh.subject, picked: false, dir: sh.dir });
 
@@ -130,7 +135,11 @@ export default function App() {
     const { next, rest } = dequeue(queue);
     setQueue(rest);
     // Pushed over whatever is on screen: Back returns there.
-    if (next) go({ name: "share", share: fromNative(next), at: Date.now(), since: Date.now() });
+    if (!next) return;
+    // Text holding a YouTube link (shared from YouTube): "Save this prod",
+    // which can still keep it as an idea. Everything else: the share screen.
+    if (next.files.length === 0 && findLink(next.text)) go({ name: "prod", shared: { text: next.text ?? "", subject: next.subject, dir: next.dir }, at: Date.now() });
+    else go({ name: "share", share: fromNative(next), at: Date.now(), since: Date.now() });
   }, [queue, nav, confirming]);
 
   // The take or share is done: the pairing link that waited for it asks now.
@@ -310,7 +319,7 @@ export default function App() {
       setCopying(false);
       if (shared) showShare(shared);
       // Copies left by an earlier run (killed mid-share): only these are still wanted.
-      const onScreen = navRef.current.stack.flatMap((r) => (r.name === "share" && r.share.dir ? [r.share.dir] : []));
+      const onScreen = navRef.current.stack.flatMap((r) => (r.name === "share" && r.share.dir ? [r.share.dir] : r.name === "prod" && r.shared?.dir ? [r.shared.dir] : []));
       void sweepShareCache([shared?.dir, ...onScreen, ...queueRef.current.map((q) => q.dir)].filter((d): d is string => !!d));
     });
     const link = Linking.addEventListener("url", ({ url }) => {
@@ -347,7 +356,7 @@ export default function App() {
   // Unpaired: the computer's screens go (a note, Settings); what's being captured stays.
   const wasPaired = useRef(paired);
   useEffect(() => {
-    if (wasPaired.current && !paired) setNav((n) => filterStack(n, (r) => r.name === "share" || r.name === "idea" || r.name === "record"));
+    if (wasPaired.current && !paired) setNav((n) => filterStack(n, (r) => r.name === "share" || r.name === "idea" || r.name === "record" || r.name === "prod"));
     wasPaired.current = paired;
   }, [paired]);
 
@@ -417,6 +426,26 @@ export default function App() {
             waiting={queue.length}
           />
         );
+      case "prod":
+        return (
+          <AddProdScreen
+            key={r.at}
+            shared={r.shared}
+            onDone={(kept) => {
+              // What was kept is on disk by now (the screen flushes first): the share is done.
+              if (r.shared) void clearShareCache(r.shared.dir);
+              popScreen(r);
+              if (kept) {
+                const st = getState();
+                showToast(`${p().toast} · ${!st.pairing ? s().toastUnpaired : st.error || unreachable.current ? s().toastLater : s().toastNow}`);
+              }
+            }}
+            onOpenProd={(id) => {
+              if (r.shared) void clearShareCache(r.shared.dir);
+              setNav((n) => replaceRoute(n, r, { name: "note", kind: "prod", id }));
+            }}
+          />
+        );
       case "idea":
         return <IdeaScreen key={r.id} id={r.id} onBack={() => popScreen(r)} />;
       case "record":
@@ -473,13 +502,13 @@ export default function App() {
                   <InboxTab ref={capture} onIdea={(id) => go({ name: "idea", id, since: Date.now() })} onDraft={(id) => go({ name: "record", target: null, since: Date.now(), draftId: id })} active={nav.tab === "capture" && !covered} />
                 </View>
                 <View style={[StyleSheet.absoluteFill, nav.tab !== "library" && styles.hidden]} pointerEvents={nav.tab === "library" ? "auto" : "none"} importantForAccessibility={nav.tab === "library" ? "auto" : "no-hide-descendants"}>
-                  <LibraryScreen kind={kind} onKind={setKind} onOpen={(i) => go({ name: "note", kind: i.kind, id: i.id })} onPair={() => go({ name: "pair" })} />
+                  <LibraryScreen kind={kind} onKind={setKind} onOpen={(i) => go({ name: "note", kind: i.kind, id: i.id })} onPair={() => go({ name: "pair" })} onAddLink={() => go({ name: "prod", shared: null, at: Date.now() })} />
                 </View>
               </View>
               {copying ? <CopyingStrip /> : null}
               {showsUpdateBanner(nav, { confirming }) ? <UpdateBanner /> : null}
               <SyncStrip onSettings={() => go({ name: "settings" })} />
-              {nav.tab === "capture" ? <Dock onRecord={() => go({ name: "record", target: null, since: Date.now() })} onIdea={() => newIdea(null)} onFile={() => void pick()} /> : null}
+              {nav.tab === "capture" ? <Dock onRecord={() => go({ name: "record", target: null, since: Date.now() })} onIdea={() => newIdea(null)} onFile={() => void pick()} onLink={() => go({ name: "prod", shared: null, at: Date.now() })} /> : null}
             </View>
             {route ? (
               <View style={[StyleSheet.absoluteFill, styles.cover]}>

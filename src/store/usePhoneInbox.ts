@@ -28,6 +28,8 @@ interface InboxState {
   /** Song: copied into its folder ("Voice memos", or BandLab/ for a sketch's
    * audio). Beat/prod: linked, and copied into that beats folder's `_memos`. */
   attachMemo: (item: InboxItem, target: InboxTarget) => Promise<void>;
+  /** A YouTube link from the phone → a saved prod (Rust writes the lead). */
+  saveProd: (item: InboxItem) => Promise<void>;
   /** A new sketch song from the item's audio; returns its key and what's in it. */
   fileSketch: (item: InboxItem, parentFolder: string, name: string, bandlabUrl?: string) => Promise<FiledSketch>;
   dismiss: (item: InboxItem) => Promise<void>;
@@ -119,6 +121,11 @@ export const usePhoneInbox = create<InboxState>((set, get) => {
         }
       }
       await get().refresh();
+    },
+
+    saveProd: async (item) => {
+      if (useAppStore.getState().demoMode) throw new Error(tr(T).sample);
+      await after(api.phoneInboxSaveProd(item.id));
     },
 
     attachMemo: async (item, target) => {

@@ -504,6 +504,10 @@ export const phoneInboxMark = (id: string, status: InboxStatus, filedTo: string 
   invoke("phone_inbox_mark", { id, status, filedTo });
 export const phoneInboxRemove = (id: string): Promise<void> => invoke("phone_inbox_remove", { id });
 /** A memo linked to a beat or a saved prod, copied into that beats folder's `_memos`; returns the copy. */
+/** "Save to prods": writes the lead for a YouTube link that waited in the
+ * inbox (first beats folder, from settings) and files it. Returns the file. */
+export const phoneInboxSaveProd = (id: string): Promise<string> => invoke("phone_inbox_save_prod", { id });
+
 export const phoneInboxLinkMemo = (id: string, kind: "beat" | "prod", targetId: string): Promise<string> =>
   invoke("phone_inbox_link_memo", { id, kind, targetId });
 /** A new QR for a paired phone (port or address changed), replacing it in place. */

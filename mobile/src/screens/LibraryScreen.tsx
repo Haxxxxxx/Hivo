@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { p } from "../prodStrings";
 import { FlatList, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { PairingUnreadable } from "../components/PairingUnreadable";
 import { Button, Facts, Led } from "../components/ui";
@@ -13,11 +14,13 @@ type Props = {
   onKind: (k: Kind) => void;
   onOpen: (item: Item) => void;
   onPair: () => void;
+  /** Opens "Add a YouTube link" (Saved prods only). */
+  onAddLink: () => void;
 };
 
 /** Saved prods | Beats | Songs from the computer. Stays mounted under the
  * note screen (App.tsx), so the search and the scroll survive a note. */
-export function LibraryScreen({ kind, onKind, onOpen, onPair }: Props) {
+export function LibraryScreen({ kind, onKind, onOpen, onPair, onAddLink }: Props) {
   const sync = useApp((st) => st.sync);
   const unreadable = useApp((st) => st.pairingUnreadable);
   const paired = useApp((st) => st.pairing !== null);
@@ -114,6 +117,12 @@ export function LibraryScreen({ kind, onKind, onOpen, onPair }: Props) {
           );
         }}
       />
+      {/* A prod can be added from here: a YouTube link, sent to the computer at the next sync. */}
+      {kind === "prod" ? (
+        <View style={styles.addBar}>
+          <Button label={p().addLink} onPress={onAddLink} style={{ minHeight: 48 }} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -183,6 +192,7 @@ const styles = StyleSheet.create({
   clearText: { color: C.body, fontSize: 24, lineHeight: 26 },
   row: { flexDirection: "row", alignItems: "center", marginHorizontal: 12, paddingHorizontal: 12, paddingVertical: 12, backgroundColor: C.panel, borderLeftWidth: 1, borderRightWidth: 1, borderColor: C.rule },
   listEdge: { height: 1, marginHorizontal: 12, backgroundColor: C.rule },
+  addBar: { paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: 1, borderTopColor: C.rule, backgroundColor: C.panel },
   noteState: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 5 },
   noteWord: { fontSize: 12 },
   step: { flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.rule },

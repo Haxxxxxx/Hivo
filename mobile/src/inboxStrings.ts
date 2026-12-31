@@ -78,7 +78,7 @@ export const S = dict(
       refused: "The computer refused this one (the others still go). Retry, or update Hivo on both if it keeps happening.",
     } as Record<OutError, string>,
     extras: {
-      outdated: "Ideas, memos and exports need a newer Hivo on the computer: update it, then sync.",
+      outdated: "Ideas, memos, exports and prod links need a newer Hivo on the computer: update it, then sync.",
       demo: "Hivo on the computer shows sample data: switch to your library there to receive.",
       "inbox-full": "The computer's phone inbox is full: file or remove items there, then sync.",
       "disk-full": "The computer's disk is full: free some space, then sync.",
@@ -213,7 +213,7 @@ export const S = dict(
       refused: "L'ordi a refusé celui-ci (les autres partent quand même). Réessaie, ou mets Hivo à jour des deux côtés si ça recommence.",
     } as Record<OutError, string>,
     extras: {
-      outdated: `Les idées, mémos et exports demandent un Hivo plus récent sur l'ordi${NB}: mets-le à jour, puis synchronise.`,
+      outdated: `Les idées, mémos, exports et liens de prod demandent un Hivo plus récent sur l'ordi${NB}: mets-le à jour, puis synchronise.`,
       demo: `Hivo sur l'ordi affiche des données d'exemple${NB}: passe à ta bibliothèque là-bas pour recevoir.`,
       "inbox-full": `La boîte du téléphone sur l'ordi est pleine${NB}: range ou retire des éléments là-bas, puis synchronise.`,
       "disk-full": `Le disque de l'ordi est plein${NB}: libère de la place, puis synchronise.`,

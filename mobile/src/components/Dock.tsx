@@ -1,9 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { s } from "../inboxStrings";
+import { p } from "../prodStrings";
 import { C, FONT, RADIUS, S } from "../theme";
 
-/** The Capture dock: Record (the main action, orange), Idea, File. */
-export function Dock({ onRecord, onIdea, onFile }: { onRecord: () => void; onIdea: () => void; onFile: () => void }) {
+/** The Capture dock: Record (the main action, orange), Idea, File, Link (a prod from a YouTube link). */
+export function Dock({ onRecord, onIdea, onFile, onLink }: { onRecord: () => void; onIdea: () => void; onFile: () => void; onLink: () => void }) {
   return (
     <View style={styles.dock}>
       <Pressable onPress={onRecord} accessibilityRole="button" style={({ pressed }) => [styles.key, styles.record, pressed && { backgroundColor: C.hotHover }]}>
@@ -14,6 +15,9 @@ export function Dock({ onRecord, onIdea, onFile }: { onRecord: () => void; onIde
       </Pressable>
       <Pressable onPress={onFile} accessibilityRole="button" accessibilityLabel={s().addFile} style={({ pressed }) => [styles.key, pressed && { backgroundColor: C.raised }]}>
         <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{s().dockFile}</Text>
+      </Pressable>
+      <Pressable onPress={onLink} accessibilityRole="button" accessibilityLabel={p().addLink} style={({ pressed }) => [styles.key, pressed && { backgroundColor: C.raised }]}>
+        <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{p().dockLink}</Text>
       </Pressable>
     </View>
   );
