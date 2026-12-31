@@ -2,7 +2,8 @@
 # Phone ↔ desktop sync, for real: the Rust server (an ignored test) and the
 # phone's TypeScript client + uploader (mobile/src/lib/e2e.test.ts) pair with a
 # v1.2 QR (one-time token, X25519) and talk over
-# localhost with real envelopes. Usage: scripts/e2e-phone-sync.sh
+# localhost with real envelopes: ideas, a prod link, a chunked upload, and a
+# kit queued on the computer that the phone fetches and checks byte for byte. Usage: scripts/e2e-phone-sync.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DIR="$(mktemp -d "${TMPDIR:-/tmp}/hivo-e2e-XXXX")"

@@ -628,6 +628,107 @@ idea.
 - `scripts/e2e-phone-sync.sh` pushes a link to the real server and reads the
   lead file back.
 
+## Kits for the phone: `/v1/kits` (2026-12, additive, no protocol change)
+
+"Send to phone" on a Launch Kit's Export step queues that kit's **shorts**
+(the `.mp4` files of its `shorts/` folder) and its three **caption texts**
+(announce, teaser, release day) for the paired phones, so they can be posted
+from the phone. It is the first thing that travels computer → phone besides
+the library; the phone still starts every request. Same pairing, envelope,
+AAD (`<deviceId>|<path>`), timestamp window, replay set, 1.2 answer binding
+and `pending` rule as the rest; answered in Rust (`phone_kits.rs`), never by
+the webview. Nothing goes through a server, and Hivo posts nothing: on the
+phone, Share opens Android's share sheet on the user's tap and Copy fills the
+clipboard.
+
+### On the computer
+- `phone_send_kit(song, folderName, previousFolder, captions)`: the song is
+  checked with `Scope::known_file`, the kit folder is resolved in Rust
+  (`resolve_kit_dir`), the shorts are the regular `.mp4` files of its
+  `shorts/` folder (no dot-files, never a symlinked folder or file; none when
+  no export folder is set). The webview names no file. Captions are the three
+  texts the Captions step cuts with `captionSections`, capped again in Rust.
+- The files are **copied** into the queue at that moment (create-new, hashed
+  with SHA-256 while copying): `<config dir>/phone-inbox/kits/<kit id>/<index>.mp4`
+  plus `index.json`, owner-only. A read later rebuilds the path from the kit
+  id (16 hex digits) and the file index, nothing else.
+- The kit is for the phones **stored (confirmed) at that moment**; a phone
+  paired later never sees it. A newer send for the same song replaces the
+  older one. A kit leaves the queue when every phone it was for has
+  acknowledged it, when its last phone is forgotten, or after 7 days.
+- Refused: sample data (`phone.sample`), phone sync off (`phone.off`), no
+  phone paired (`phone.noPhones`), neither shorts nor captions
+  (`phone.kitEmpty`), more than 12 shorts or one over 200 MiB or the queue's
+  1 GiB (`phone.kitTooBig`; older kits make room first).
+- The card never says "delivered": it says how many phones, shorts and
+  captions were queued, and that the phone gets them at its next sync on the
+  same Wi-Fi.
+
+### Requests
+```
+/v1/kits        {}  → {"kits": [Kit]}          only the kits waiting for this phone
+Kit  = { "id": "<16 hex>", "song": "<opaque song key>", "title": string,
+         "queuedAt": ms, "captions": {"announce","teaser","releaseDay"},
+         "files": [{ "index": 0…, "name": string, "size": bytes,
+                     "sha256": "<64 hex>", "durationMs": number|null }] }
+/v1/kits/chunk  {"kitId","fileIndex","offset"} → {"data": base64url, "offset": <next>, "size"}
+/v1/kits/ack    {"kitId"}                      → {}
+```
+- A chunk is at most `KIT_CHUNK_BYTES` (393 216, the upload chunk size). An
+  offset past the end, a body that isn't an object, a malformed id: `bad
+  request`. A kit that isn't waiting for this phone (unknown, replaced,
+  expired, another phone's, already acknowledged): `unknown kit`. An ack for
+  such a kit answers `{}` (nothing to do); only the asking phone's ack counts.
+- `song` is a hash of the song's path (`kit_owner`), so the phone can replace
+  an older kit of the same song; it is not a path. `name` is the short's file
+  name without its extension. `durationMs` is read by Rust from the file's
+  `mvhd`. The shorts are always 1080 × 1920.
+- `demo` (sample data on the computer) on all three paths.
+- Paired limits (`phone_kits.rs` ↔ `mobile/src/lib/kits.ts`): `MAX_KIT_FILES`
+  (12), `MAX_KIT_FILE_BYTES` (200 MiB), `MAX_CAPTION_CHARS` (2200),
+  `MAX_KIT_NAME_CHARS` (120), `KIT_CHUNK_BYTES`. Computer only:
+  `MAX_KITS_WAITING` (10), `MAX_KITS_BYTES` (1 GiB), `KIT_TTL_MS` (7 days).
+  Phone only: `MAX_PHONE_KITS` (5).
+
+### On the phone
+The last step of a sync (`pullKits` in `store.ts`, `fetchKits` in
+`lib/kits.ts`): list, then for each kit it doesn't hold, read every short
+from byte 0 into `hivo-data/kits/<kit id>/<index>.mp4`, check the length and
+the SHA-256 against the list, store the kit in `hivo-data/kits.json`, then
+acknowledge. A kit it already holds is acknowledged again (a lost ack). A
+download cut short starts that kit again at the next sync (no resume); its
+partial files are removed, and folders no kit points to are swept at launch.
+The newest 5 kits stay, one per song. Capture shows them under "From your
+computer"; the kit screen has Share per short (`expo-sharing`, mime
+`video/mp4`: the phone's own share sheet, no permission), Copy per caption
+(`expo-clipboard`) and "Delete from this phone" (asked twice). Unpairing
+keeps them.
+
+### Error states
+| case | the phone does |
+|---|---|
+| older Hivo on the computer (bare 404 → `outdated`) | no kits, silently: nothing is shown, the rest of the sync is unaffected |
+| `demo` | no kits, silently |
+| a short's length or SHA-256 is not the announced one, or the answer is malformed | that kit's files are removed, it is not acknowledged; tried again at the next sync |
+| `unknown kit` mid-download (replaced or expired meanwhile) | skipped; the next sync lists what waits |
+| not enough room on the phone (64 MiB kept free) | skipped, not acknowledged |
+| `busy` on a chunk (10 requests a second per phone) | waits a second, up to 5 times |
+| the connection drops | the sync fails like any other (offline); the kit starts again next time |
+| `kits.json` can't be read | nothing is fetched, saved or swept until it can |
+| a short's file is gone when Share is tapped | "This short is no longer on the phone. Send the kit again from the computer." |
+
+### Tests
+- Rust (`phone_kits.rs`): `a_kit_is_queued_listed_for_its_phones_read_in_chunks_and_acknowledged`,
+  `a_newer_send_replaces_the_song_and_old_kits_make_room_or_expire`,
+  `refuses_nothing_to_send_no_phone_too_many_and_cleans_captions`,
+  `nothing_is_read_through_a_symlink`, `reads_a_short_length_from_mvhd`; the
+  sealed requests and the demo refusal in phone_sync.rs
+  (`live_upload_of_a_memo_and_demo_refusal`).
+- Phone: `mobile/src/lib/kits.test.ts` (list parsing, chunked download and
+  verification, wrong bytes, older computer, keep-newest).
+- `scripts/e2e-phone-sync.sh`: a kit queued on the real server is fetched by
+  the phone's real client and compared byte for byte, then acknowledged.
+
 ## Phone-side reliability (2026-11, 0.7.1; no protocol change)
 - **Refused vs offline:** a request that gets no answer is "off" (phone sync
   off, Hivo closed) only when a plain TCP connect to that host is refused

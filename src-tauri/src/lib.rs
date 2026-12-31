@@ -18,6 +18,7 @@ mod models;
 mod package;
 mod paths;
 mod phone_inbox;
+mod phone_kits;
 mod firewall;
 mod phone_sync;
 mod prods;
@@ -145,6 +146,7 @@ pub fn run() {
             phone_sync::phone_sync_confirm,
             phone_sync::phone_inbox_link_memo,
             phone_sync::phone_inbox_save_prod,
+            phone_sync::phone_send_kit,
             phone_sync::phone_sync_reply,
             phone_sync::phone_sync_set_demo,
             phone_sync::phone_inbox_list,

@@ -108,6 +108,7 @@
     "allow-phone-sync-confirm",
     "allow-phone-inbox-link-memo",
     "allow-phone-inbox-save-prod",
+    "allow-phone-send-kit",
     "allow-phone-sync-reply",
     "allow-phone-sync-set-demo",
     "allow-phone-inbox-list",

@@ -87,7 +87,7 @@ export function openAnswer(key: Uint8Array, deviceId: string, path: string, env:
  * would cut every one at the same point. The desktop gives its webview 10 s
  * for a snapshot or a notes push, so the phone waits a little longer. */
 export function timeoutFor(path: string, base: number): number {
-  if (path === "/v1/upload/chunk") return Math.max(base, 30_000);
+  if (path === "/v1/upload/chunk" || path === "/v1/kits/chunk") return Math.max(base, 30_000);
   if (path === "/v1/snapshot" || path === "/v1/notes") return Math.max(base, 12_000);
   return base;
 }
