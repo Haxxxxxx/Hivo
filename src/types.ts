@@ -327,6 +327,9 @@ export interface LaunchKitMeta {
   /** The final cover attached from the kit (`attach_final_cover`): the copy
    * in the kit folder and the size Rust measured. Local only. */
   finalCover?: { path: string; width: number; height: number; atMs: number };
+  /** Kit steps given to a crewmate (`src/lib/kitAssign.ts`); shared with
+   * the crew on the song row once the song is shared. */
+  assignees?: KitAssignees;
   /** A pre-save link (https). Captions mention a pre-save only when set. */
   preSaveUrl?: string;
   /** Opt-in: the credited people's platform IDs (Spotify artist ID…) go
@@ -337,6 +340,9 @@ export interface LaunchKitMeta {
    * (the image itself is cover-concept.jpg in the kit folder). */
   cover?: KitCoverMeta;
 }
+
+/** Launch Kit step id → the crew member (user id) it was given to. */
+export type KitAssignees = Partial<Record<"metadata" | "distribution" | "snippets" | "shorts" | "cover" | "captions" | "export", string>>;
 
 export interface KitCoverMeta {
   /** FLUX seed and prompt that made it, so "more like this" can follow up. */
@@ -697,6 +703,10 @@ export interface CrewSongRow {
    * mixdown, or sent by a Hivo from before this column (freshness unknown). */
   mixdown_fresh?: boolean | null;
   kit_accepted: boolean;
+  /** Kit steps the owner gave to a crewmate (step id → user id). Null or
+   * absent: none, or a server / Hivo from before this column. Read it
+   * through `cleanAssignees`. */
+  kit_assignees?: KitAssignees | null;
   last_saved_at: string | null;
   stage_updated_at: string;
   stage_updated_by?: string | null;

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { givenSteps } from "../../lib/kitAssign";
+import { T_ASSIGN, stepInSentence } from "../launchkit/assign";
 import { CheckCircle2, Disc3 } from "lucide-react";
 import { useCrewStore } from "../../store/useCrewStore";
 import { useAppStore } from "../../store/useAppStore";
@@ -72,6 +74,8 @@ export function useCrewSource(): PipelineSource {
     };
     const t = tr(T_PIPELINE);
     const c = tr(T);
+    const a = tr(T_ASSIGN);
+    const memberIds = new Set(members.map((m) => m.user_id));
     const onRelease = releaseOfSongs(sortCrewReleases(releases, localDay(Date.now())));
     const item = (s: CrewSongRow): PipelineItem => {
       const mine = s.owner_id === userId;
@@ -81,6 +85,7 @@ export function useCrewSource(): PipelineSource {
       const credits = crewCreditsText(s.credits);
       const weeks = crewStalledWeeks(s);
       const rel = onRelease.get(s.id);
+      const given = givenSteps(s.kit_assignees, memberIds, s.owner_id);
       return {
         key: s.id,
         title: s.title,
@@ -124,6 +129,11 @@ export function useCrewSource(): PipelineSource {
             {s.stage_updated_by && s.stage_updated_by !== s.owner_id && (
               <div className="text-[11.5px] text-engrave">{t.movedBy(s.stage_updated_by === userId ? t.youLower : (name(s.stage_updated_by) ?? t.aCrewmate))}</div>
             )}
+            {given.map((g) => (
+              <div key={g.userId} className="pr-5 text-[11.5px] leading-[16px] text-body">
+                {a.kitStep(g.steps.map(stepInSentence).join(", "), g.userId === userId ? t.youLower : (name(g.userId) ?? t.aCrewmate))}
+              </div>
+            ))}
             {credits && (
               <div className="truncate pr-5 text-[11.5px] text-engrave" title={credits}>
                 {t.credits}: {credits}

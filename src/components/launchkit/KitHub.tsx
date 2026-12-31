@@ -9,6 +9,7 @@ import { useVisibleSongs } from "../LibraryView";
 import { CoverTile, Progress, releaseLine } from "../releases/shared";
 import { KitText, MixdownText, Modal, PageHeader, StatusDot, btnPrimary, btnSm } from "../../ui";
 import { dict, plural, tr } from "../../i18n";
+import { useGivenTo } from "./assign";
 
 const T = dict(
   {
@@ -72,6 +73,7 @@ export function KitHub() {
   const songs = useVisibleSongs();
   const workspace = useAppStore((s) => s.workspace);
   const openLaunchKit = useAppStore((s) => s.openLaunchKit);
+  const givenTo = useGivenTo();
   const openAlbum = useAppStore((s) => s.openAlbum);
   const [shown, setShown] = useState<Record<string, boolean>>({});
   const [picking, setPicking] = useState<"all" | "loose" | null>(null);
@@ -128,6 +130,7 @@ export function KitHub() {
                 </td>
                 <td className={TD}>
                   <KitText state={state} />
+                  {givenTo(meta) && <span className="ml-2 text-[13px] text-engrave">{givenTo(meta)}</span>}
                 </td>
                 <td className={`${TD} text-right`}>
                   <button onClick={() => openLaunchKit(p.path)} aria-label={t.kitOf(action, p.name)} className={btnSm}>

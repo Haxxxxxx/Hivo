@@ -46,6 +46,7 @@ import { ConfirmButton, Modal, StatusSelect, btn, btnPrimary, btnSm } from "./ui
 import { canRenderInApp } from "../lib/daws";
 import { CheckLine, Checkbox, FieldRow, MixdownText, SourceBadge, StatusDot } from "../ui";
 import { errorReason, errorText } from "../lib/errors";
+import { StepAssign, useGivenTo } from "./launchkit/assign";
 
 // Snippet colors: the dark categorical slots, in fixed order (as elsewhere).
 const SNIPPET_COLORS = ["#ff5a1f", "#f2efe8", "#3ddc84"];
@@ -478,6 +479,7 @@ function KitPage({ launchPath }: { launchPath: string }) {
   const project = songs.find((p) => p.path === launchPath);
   const openAlbum = useAppStore((s) => s.openAlbum);
   const [step, setStep] = useState<KitStepId>("metadata");
+  const givenTo = useGivenTo();
   const [editingCaptions, setEditingCaptions] = useState(false);
   const setView = useAppStore((s) => s.setView);
   const openDetail = useAppStore((s) => s.openDetail);
@@ -693,7 +695,8 @@ function KitPage({ launchPath }: { launchPath: string }) {
       )}
 
       <div className="grid shrink-0 grid-cols-[210px_minmax(0,1fr)] items-start gap-x-8">
-        <nav aria-label={t.steps} className="sticky top-0 flex flex-col gap-0.5">
+        <div className="sticky top-0 flex flex-col gap-3">
+        <nav aria-label={t.steps} className="flex flex-col gap-0.5">
           {KIT_STEPS.map((id, i) => {
             const on = id === step;
             return (
@@ -707,11 +710,14 @@ function KitPage({ launchPath }: { launchPath: string }) {
                 <span className="min-w-0">
                   <span className={`block text-sm ${on ? "font-semibold text-cream" : "text-body"}`}>{stepName[id]}</span>
                   {status[id].text && <span className={`block text-[13px] leading-[18px] ${TONE[status[id].tone]}`}>{status[id].text}</span>}
+                  {givenTo(meta, id) && <span className="block text-[13px] leading-[18px] text-engrave">{givenTo(meta, id)}</span>}
                 </span>
               </button>
             );
           })}
         </nav>
+        <StepAssign path={project.path} meta={meta} step={step} />
+        </div>
 
         <div className="flex min-w-0 max-w-[760px] flex-col gap-5">
           {exportArmed && (
