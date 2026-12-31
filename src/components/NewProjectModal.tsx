@@ -4,7 +4,8 @@ import { resolveBoards } from "../lib/pipeline";
 import * as api from "../lib/tauri";
 import { STATUSES } from "../lib/songs";
 import type { SongStatus, TemplateInfo } from "../types";
-import { Modal, btn, btnPrimary, input, sectionLabel } from "./ui";
+import { Modal, btn, btnPrimary, btnSm, input } from "./ui";
+import { Checkbox, StatusDot } from "../ui";
 import { dict, tr } from "../i18n";
 import { adoptBeat } from "../store/beatToSong";
 import { errorText, errorReason } from "../lib/errors";
@@ -14,7 +15,7 @@ const T = dict(
     openFailed: (name: string, err: string) => `Created ${name}, but it didn't open: ${err}. Open it from the song panel.`,
     title: "New song",
     name: "Name",
-    namePlaceholder: "Song title",
+    namePlaceholder: "Song name",
     clash: "A song with this name already exists there.",
     startFrom: "Start from",
     chooseTemplate: "Choose a template…",
@@ -28,7 +29,9 @@ const T = dict(
     release: "Release",
     none: "None",
     openAfter: "Open in FL Studio after creating",
-    demo: "Link a real project folder to create songs.",
+    demo: "You are on sample data. Link a project folder to create songs.",
+    addFolder: "Add folder",
+    chooseFolder: "Choose a project folder",
     noFolder: "Link a project folder in Settings first.",
     openSettings: "Open Settings",
     cancel: "Cancel",
@@ -44,7 +47,7 @@ const T = dict(
       `${name} est créé, mais il ne s'est pas ouvert : ${err}. Ouvre-le depuis le panneau du son.`,
     title: "Nouveau son",
     name: "Nom",
-    namePlaceholder: "Titre du son",
+    namePlaceholder: "Nom du son",
     clash: "Un son avec ce nom existe déjà à cet endroit.",
     startFrom: "Partir de",
     chooseTemplate: "Choisis un template…",
@@ -58,7 +61,9 @@ const T = dict(
     release: "Sortie",
     none: "Aucune",
     openAfter: "Ouvrir dans FL Studio après la création",
-    demo: "Lie un vrai dossier de projets pour créer des sons.",
+    demo: "Tu es sur les données d'exemple. Lie un dossier de projets pour créer des sons.",
+    addFolder: "Ajouter un dossier",
+    chooseFolder: "Choisis un dossier de projets",
     noFolder: "Lie d'abord un dossier de projets dans les Réglages.",
     openSettings: "Ouvrir les réglages",
     cancel: "Annuler",
@@ -188,20 +193,38 @@ export function NewProjectModal() {
           e.preventDefault();
           submit();
         }}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
       >
+        {/* Sample data: said first, with the way out. Create stays off. */}
+        {demoMode && (
+          <div role="status" className="flex flex-wrap items-center gap-3 rounded border border-rule-strong bg-panel px-3.5 py-3 text-[13px] leading-[18px] text-body">
+            <StatusDot color="var(--color-warn)" />
+            <span className="min-w-[200px] flex-1">{L.demo}</span>
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                setView("settings", "folders");
+              }}
+              className={btnSm}
+            >
+              {L.addFolder}
+            </button>
+          </div>
+        )}
         <div>
-          <div className={sectionLabel}>{L.name}</div>
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={L.namePlaceholder} className={`${input} mt-1.5`} />
-          {clash && <div className="mt-1 text-xs text-amber-400">{L.clash}</div>}
+          <div className={LABEL}>{L.name}</div>
+          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={L.namePlaceholder} className={`${input} mt-1.5 h-10 !py-0`} />
+          {clash && <div className="mt-1.5 text-[13px] text-warn">{L.clash}</div>}
         </div>
 
         {draft.fromBeat && (
-          <div className="flex flex-col gap-2 rounded border border-rule bg-chassis px-3 py-2 text-xs text-body">
+          <div className="flex flex-col gap-2 rounded border border-rule bg-panel px-3.5 py-3 text-[13px] text-body">
             <span>{L.fromBeat(draft.fromBeat.name)}</span>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" checked={creditProducer} onChange={(e) => setCreditProducer(e.target.checked)} className="accent-orange-500" />
-              {L.creditProducer}
+            <div className="flex items-center gap-2">
+              <Checkbox checked={creditProducer} onChange={setCreditProducer}>
+                {L.creditProducer}
+              </Checkbox>
               <input
                 value={producer}
                 onChange={(e) => {
@@ -210,20 +233,21 @@ export function NewProjectModal() {
                 }}
                 placeholder={L.producerName}
                 aria-label={L.producerName}
-                className={`${input} flex-1 py-1`}
+                className={`${input} h-9 flex-1 !py-0`}
               />
-            </label>
+            </div>
           </div>
         )}
 
         <div>
-          <div className={sectionLabel}>{L.startFrom}</div>
+          <div className={LABEL}>{L.startFrom}</div>
           <TemplateSelect value={templatePath} onChange={setTemplatePath} factory={factory} className="mt-1.5" />
         </div>
 
         <div>
-          <div className={sectionLabel}>{L.location}</div>
-          <select value={parentFolder} onChange={(e) => setParentFolder(e.target.value)} className={`${input} mt-1.5`}>
+          <div className={LABEL}>{L.location}</div>
+          <select value={parentFolder} onChange={(e) => setParentFolder(e.target.value)} className={`${input} mt-1.5 h-10 !py-0`}>
+            {settings.watchedFolders.length === 0 && <option value="">{L.chooseFolder}</option>}
             {settings.watchedFolders.map((f) => (
               <option key={f} value={f}>
                 {f}
@@ -231,7 +255,7 @@ export function NewProjectModal() {
             ))}
           </select>
           {!demoMode && folders.length === 0 && (
-            <div className="mt-1 flex items-center gap-2 text-xs text-engrave">
+            <div className="mt-1.5 flex items-center gap-2 text-[13px] text-engrave">
               {L.noFolder}
               <button
                 type="button"
@@ -246,7 +270,7 @@ export function NewProjectModal() {
             </div>
           )}
           {trimmed && parentFolder && (
-            <div className="mt-1 truncate text-[11px] text-engrave">
+            <div className="mt-1.5 truncate font-mono text-[11px] text-engrave">
               {parentFolder}
               {sep}
               {trimmed}
@@ -258,8 +282,8 @@ export function NewProjectModal() {
 
         {boardList.length > 1 && (
           <div>
-            <div className={sectionLabel}>{L.pipeline}</div>
-            <select value={pipeline} onChange={(e) => setPipeline(e.target.value)} className={`${input} mt-1.5`}>
+            <div className={LABEL}>{L.pipeline}</div>
+            <select value={pipeline} onChange={(e) => setPipeline(e.target.value)} className={`${input} mt-1.5 h-10 !py-0`}>
               {boardList.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -269,10 +293,10 @@ export function NewProjectModal() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-4">
           <div>
-            <div className={sectionLabel}>{L.stage}</div>
-            <select value={status} onChange={(e) => setStatus(e.target.value as SongStatus)} className={`${input} mt-1.5`}>
+            <div className={LABEL}>{L.stage}</div>
+            <select value={status} onChange={(e) => setStatus(e.target.value as SongStatus)} className={`${input} mt-1.5 h-10 !py-0`}>
               {STATUSES.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
@@ -281,8 +305,8 @@ export function NewProjectModal() {
             </select>
           </div>
           <div>
-            <div className={sectionLabel}>{L.release}</div>
-            <select value={albumId} onChange={(e) => setAlbumId(e.target.value)} className={`${input} mt-1.5`}>
+            <div className={LABEL}>{L.release}</div>
+            <select value={albumId} onChange={(e) => setAlbumId(e.target.value)} className={`${input} mt-1.5 h-10 !py-0`}>
               <option value="">{L.none}</option>
               {albums.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -293,15 +317,17 @@ export function NewProjectModal() {
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-body">
-          <input type="checkbox" checked={openAfter} onChange={(e) => setOpenAfter(e.target.checked)} className="accent-orange-500" />
+        <Checkbox checked={openAfter} onChange={setOpenAfter}>
           {L.openAfter}
-        </label>
+        </Checkbox>
 
-        {demoMode && <div className="text-xs text-orange-200">{L.demo}</div>}
-        {error && <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">{error}</div>}
+        {error && (
+          <div role="alert" className="rounded border border-missing/40 bg-missing/10 px-3 py-2 text-[13px] text-red-300">
+            {error}
+          </div>
+        )}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={close} className={btn}>
             {L.cancel}
           </button>
@@ -313,6 +339,8 @@ export function NewProjectModal() {
     </Modal>
   );
 }
+
+const LABEL = "text-[13px] font-semibold text-cream";
 
 /** FL's factory templates, loaded while `active`; the first time, picks FL's
  * own default (else a template of yours, else the first) if none is picked. */
@@ -360,7 +388,7 @@ export function TemplateSelect({
   const L = tr(T);
   return (
     <>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${input} ${className}`}>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={`${input} h-10 !py-0 ${className}`}>
         {!value && <option value="">{L.chooseTemplate}</option>}
         {userTemplates.length > 0 && (
           <optgroup label={L.yourTemplates}>
@@ -382,7 +410,7 @@ export function TemplateSelect({
         ))}
       </select>
       {factory.length === 0 && userTemplates.length === 0 && (
-        <div className="mt-1 text-xs text-engrave">{flStudioPath ? L.noTemplates : L.setFlPath}</div>
+        <div className="mt-1.5 text-[13px] leading-[18px] text-engrave">{flStudioPath ? L.noTemplates : L.setFlPath}</div>
       )}
     </>
   );

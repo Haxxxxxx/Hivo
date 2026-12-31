@@ -249,7 +249,7 @@ export function SongsView() {
                 key={s.id}
                 aria-pressed={on}
                 onClick={() => setStatusFilter(on ? null : s.id)}
-                className={`flex min-w-[110px] flex-1 basis-[110px] flex-col gap-1.5 rounded-[3px] border px-2.5 py-2 text-left hover:bg-row-hover ${on ? "border-cream" : "border-transparent"}`}
+                className={`flex min-w-[84px] flex-1 basis-[84px] flex-col gap-1.5 rounded-[3px] border px-2.5 py-2 text-left hover:bg-row-hover ${on ? "border-cream" : "border-transparent"}`}
               >
                 <span className="flex gap-0.5 rounded-sm bg-well p-1 shadow-well" aria-hidden>
                   {Array.from({ length: METER_SEGMENTS }, (_, i) => (
