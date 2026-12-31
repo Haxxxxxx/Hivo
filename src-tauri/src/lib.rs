@@ -130,6 +130,7 @@ pub fn run() {
             cover::set_cover_credentials,
             cover::generate_cover,
             cover::save_cover,
+            cover::attach_final_cover,
             youtube::youtube_status,
             youtube::set_youtube_key,
             youtube::youtube_search,

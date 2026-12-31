@@ -324,6 +324,9 @@ export interface LaunchKitMeta {
   exported?: { atMs: number; fingerprint: string; folder: string };
   /** The user marked the final 3000 × 3000 cover as ready. */
   finalCoverDone?: boolean;
+  /** The final cover attached from the kit (`attach_final_cover`): the copy
+   * in the kit folder and the size Rust measured. Local only. */
+  finalCover?: { path: string; width: number; height: number; atMs: number };
   /** A pre-save link (https). Captions mention a pre-save only when set. */
   preSaveUrl?: string;
   /** Opt-in: the credited people's platform IDs (Spotify artist ID…) go

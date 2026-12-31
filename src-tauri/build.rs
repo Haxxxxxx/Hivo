@@ -85,6 +85,7 @@ const COMMANDS: &[&str] = &[
     "set_cover_credentials",
     "generate_cover",
     "save_cover",
+    "attach_final_cover",
     "youtube_status",
     "set_youtube_key",
     "youtube_search",

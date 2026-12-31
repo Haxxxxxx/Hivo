@@ -18,6 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::DialogExt;
 
 const API_BASE: &str = "https://api.cloudflare.com/client/v4";
 pub const MODEL: &str = "@cf/black-forest-labs/flux-1-schnell";
@@ -340,6 +341,12 @@ fn is_jpeg(bytes: &[u8]) -> bool {
 
 /// Width and height from the first SOF marker of a JPEG.
 fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    jpeg_frame(bytes).map(|(w, h, _)| (w, h))
+}
+
+/// Width, height and component count (1 grey, 3 colour, 4 CMYK) from the
+/// first SOF marker of a JPEG.
+fn jpeg_frame(bytes: &[u8]) -> Option<(u32, u32, u8)> {
     let mut i = 2;
     while i + 4 <= bytes.len() {
         if bytes[i] != 0xFF {
@@ -358,12 +365,12 @@ fn jpeg_size(bytes: &[u8]) -> Option<(u32, u32)> {
         let len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
         // SOF0..SOF15 except DHT (C4), JPG (C8) and DAC (CC).
         if matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
-            if i + 9 > bytes.len() {
+            if i + 10 > bytes.len() {
                 return None;
             }
             let h = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
             let w = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as u32;
-            return Some((w, h));
+            return Some((w, h, bytes[i + 9]));
         }
         i += 2 + len;
     }
@@ -470,6 +477,105 @@ pub async fn save_cover(app: AppHandle, song: String, folder_name: String, previ
     })
         .await
         .map_err(|e| app_err("task.failed", format!("saving failed: {e}")))?
+}
+
+/// The final cover, as the user's file: `cover.jpg` or `cover.png` in the
+/// kit folder.
+const FINAL_FILES: [&str; 2] = ["cover.jpg", "cover.png"];
+/// Shortest side a distributor takes.
+pub const FINAL_MIN_SIDE: u32 = 3000;
+/// Biggest file we copy (a 6000 px PNG is around 40 MB).
+const MAX_FINAL_BYTES: u64 = 80 * 1024 * 1024;
+
+const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// Width, height and colour type from a PNG's IHDR chunk.
+fn png_frame(bytes: &[u8]) -> Option<(u32, u32, u8)> {
+    if bytes.len() < 26 || bytes[..8] != PNG_MAGIC || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
+    let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
+    Some((w, h, bytes[25]))
+}
+
+/// What a file has to be to count as the final cover: a JPG or PNG, in RGB,
+/// square, `FINAL_MIN_SIDE` px or more. Returns the extension and the size.
+fn inspect_final(bytes: &[u8]) -> Result<(&'static str, u32, u32), String> {
+    let (ext, w, h, rgb) = if let Some((w, h, colour)) = png_frame(bytes) {
+        // 2 = RGB, 6 = RGB with alpha. Grey (0, 4) and indexed (3) are not RGB.
+        ("png", w, h, matches!(colour, 2 | 6))
+    } else if is_jpeg(bytes) {
+        let (w, h, parts) = jpeg_frame(bytes).ok_or_else(|| String::from(app_err("cover.finalType", "That file isn't a JPG or PNG image Hivo can read.")))?;
+        ("jpg", w, h, parts == 3)
+    } else {
+        return Err(app_err("cover.finalType", "That file isn't a JPG or PNG image Hivo can read.").into());
+    };
+    if w != h || w < FINAL_MIN_SIDE {
+        return Err(app_err("cover.finalSize", format!("That image is {w} × {h} px. The final cover has to be square, {FINAL_MIN_SIDE} × {FINAL_MIN_SIDE} px or more."))
+            .with("width", w)
+            .with("height", h)
+            .with("min", FINAL_MIN_SIDE)
+            .into());
+    }
+    if !rgb {
+        return Err(app_err("cover.finalColour", "That image isn't in RGB (it is greyscale, indexed or CMYK). Export it again in RGB.").into());
+    }
+    Ok((ext, w, h))
+}
+
+/// The final cover once attached: where it is and what was measured.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FinalCover {
+    pub path: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+fn attach_final(output_folder: &str, owner: &str, folder_name: &str, previous: Option<&str>, src: &Path) -> Result<FinalCover, String> {
+    if output_folder.trim().is_empty() || !Path::new(output_folder).is_dir() {
+        return Err(app_err("scope.noOutput", "Set an export folder in Settings first.").into());
+    }
+    let meta = fs::metadata(src).map_err(|e| path_err("io.read", src, format!("could not read {}: {e}", src.display())))?;
+    if !meta.is_file() {
+        return Err(app_err("cover.finalType", "That file isn't a JPG or PNG image Hivo can read.").into());
+    }
+    if meta.len() > MAX_FINAL_BYTES {
+        return Err(app_err("cover.tooLarge", "That image is too large to save.").into());
+    }
+    let bytes = fs::read(src).map_err(|e| path_err("io.read", src, format!("could not read {}: {e}", src.display())))?;
+    let (ext, width, height) = inspect_final(&bytes)?;
+    // This song's kit folder (kits.rs: sanitized, owned, never a symlink).
+    let dir = crate::kits::resolve_kit_dir(Path::new(output_folder), folder_name, owner, previous)?;
+    let path = dir.join(format!("cover.{ext}"));
+    crate::kits::write_new(&path, &bytes).map_err(|e| path_err("io.write", &path, format!("could not write {}: {e}", path.display())))?;
+    // One final cover: the other format, from an earlier attach, goes.
+    for name in FINAL_FILES {
+        let other = dir.join(name);
+        if other != path {
+            let _ = crate::kits::clear_target(&other);
+        }
+    }
+    Ok(FinalCover { path: path.to_string_lossy().to_string(), width, height })
+}
+
+/// Attaches the final cover: the user picks a file in a native dialog (the
+/// webview never names it), it is checked (`inspect_final`) and copied to
+/// `<export folder>/Launch Kits/<song>/cover.jpg|png`. `None` = cancelled.
+#[tauri::command]
+pub async fn attach_final_cover(app: AppHandle, song: String, folder_name: String, previous_folder: Option<String>) -> Result<Option<FinalCover>, String> {
+    let scope = crate::scope::Scope::load(&app)?;
+    let output_folder = scope.output()?.to_string_lossy().to_string();
+    let owner = crate::kits::kit_owner(&scope.known_file(&song)?.to_string_lossy());
+    let picker = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = picker.dialog().file().add_filter("JPG, PNG", &["jpg", "jpeg", "png"]).blocking_pick_file().and_then(|p| p.into_path().ok());
+        let Some(src) = picked else { return Ok(None) };
+        attach_final(&output_folder, &owner, &folder_name, previous_folder.as_deref(), &src).map(Some)
+    })
+    .await
+    .map_err(|e| app_err("task.failed", format!("attaching failed: {e}")))?
 }
 
 #[cfg(test)]
@@ -784,6 +890,60 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), jpeg);
         assert!(write_cover(out.to_str().unwrap(), "o", "x", None, &b64(b"not a jpeg")).unwrap_err().contains("JPEG"));
         assert!(write_cover(out.join("missing").to_str().unwrap(), "o", "x", None, &b64(&jpeg)).unwrap_err().contains("export folder"));
+        let _ = fs::remove_dir_all(out);
+    }
+
+    /// A PNG header only: magic, then IHDR with the size and colour type.
+    fn tiny_png(w: u32, h: u32, colour: u8) -> Vec<u8> {
+        let mut b = PNG_MAGIC.to_vec();
+        b.extend_from_slice(&[0, 0, 0, 13]);
+        b.extend_from_slice(b"IHDR");
+        b.extend_from_slice(&w.to_be_bytes());
+        b.extend_from_slice(&h.to_be_bytes());
+        b.extend_from_slice(&[8, colour, 0, 0, 0]);
+        b.extend_from_slice(&[0, 0, 0, 0]);
+        b
+    }
+
+    #[test]
+    fn the_final_cover_is_checked_for_type_size_and_colour() {
+        assert_eq!(inspect_final(&tiny_png(3000, 3000, 2)).unwrap(), ("png", 3000, 3000));
+        assert_eq!(inspect_final(&tiny_png(4000, 4000, 6)).unwrap(), ("png", 4000, 4000));
+        assert_eq!(inspect_final(&tiny_jpeg(3000, 3000)).unwrap(), ("jpg", 3000, 3000));
+        let code = |r: Result<(&'static str, u32, u32), String>| serde_json::from_str::<Value>(&r.unwrap_err()).unwrap()["code"].as_str().unwrap().to_string();
+        assert_eq!(code(inspect_final(&tiny_png(1500, 1500, 2))), "cover.finalSize", "too small");
+        assert_eq!(code(inspect_final(&tiny_png(3000, 3200, 2))), "cover.finalSize", "not square");
+        assert_eq!(code(inspect_final(&tiny_jpeg(1024, 768))), "cover.finalSize");
+        assert_eq!(code(inspect_final(&tiny_png(3000, 3000, 0))), "cover.finalColour", "greyscale");
+        assert_eq!(code(inspect_final(&tiny_png(3000, 3000, 3))), "cover.finalColour", "indexed");
+        assert_eq!(code(inspect_final(b"GIF89a not a cover")), "cover.finalType");
+        assert_eq!(code(inspect_final(&[0xFF, 0xD8, 0xFF, 0xE0, 0x00])), "cover.finalType", "a JPEG with no frame");
+    }
+
+    #[test]
+    fn attaching_copies_the_file_and_keeps_one_final_cover() {
+        let out = temp_dir("final");
+        let src = out.join("my art.png");
+        fs::write(&src, tiny_png(3000, 3000, 2)).unwrap();
+        let first = attach_final(&out.to_string_lossy(), "owner-a", "Song", None, &src).unwrap();
+        assert_eq!((first.width, first.height), (3000, 3000));
+        let png = PathBuf::from(&first.path);
+        assert_eq!(png.file_name().unwrap(), "cover.png");
+        assert_eq!(fs::read(&png).unwrap(), fs::read(&src).unwrap());
+        assert!(src.exists(), "the user's file is copied, not moved");
+
+        // A JPG replaces it: one final cover in the folder.
+        let jpg_src = out.join("final.jpg");
+        fs::write(&jpg_src, tiny_jpeg(3000, 3000)).unwrap();
+        let second = attach_final(&out.to_string_lossy(), "owner-a", "Song", None, &jpg_src).unwrap();
+        assert_eq!(PathBuf::from(&second.path).file_name().unwrap(), "cover.jpg");
+        assert!(!png.exists());
+
+        // A file that fails the check changes nothing.
+        let small = out.join("small.png");
+        fs::write(&small, tiny_png(800, 800, 2)).unwrap();
+        assert!(attach_final(&out.to_string_lossy(), "owner-a", "Song", None, &small).is_err());
+        assert!(PathBuf::from(&second.path).exists());
         let _ = fs::remove_dir_all(out);
     }
 }

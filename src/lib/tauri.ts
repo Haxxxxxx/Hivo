@@ -410,6 +410,13 @@ export async function generateCover(prompt: string, seed: number | null): Promis
   return invoke("generate_cover", { prompt, seed });
 }
 
+/** Opens a native picker, checks the file (JPG or PNG, RGB, square, 3000 px
+ * or more) and copies it to the kit folder as cover.jpg / cover.png.
+ * Null = cancelled. */
+export async function attachFinalCover(args: KitOwner & { folderName: string }): Promise<{ path: string; width: number; height: number } | null> {
+  return invoke("attach_final_cover", args);
+}
+
 /** Writes `<export folder>/Launch Kits/<folderName>/cover-concept.jpg`. */
 export async function saveCover(args: KitOwner & { folderName: string; imageB64: string }): Promise<string> {
   return invoke("save_cover", args);
