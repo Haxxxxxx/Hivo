@@ -1,48 +1,70 @@
-import { useEffect, useRef, useState } from "react";
+import { create } from "zustand";
 import { audioSrc } from "./tauri";
 
-/** Plays a song's newest mixdown without opening the DAW, one at a time.
- *
- * Every app in this category leads with this — "waste time opening projects
- * just to hear them" is a competitor's own headline — and Hivo had it only
- * inside the drawer, a click deep, as a raw `<audio controls>`.
- *
- * Deliberately smaller than the Digger's `LocalPlayer`: a list row has no
- * space for a seek bar or a duration, and wiring one per row would mean a
- * media element per song. This keeps exactly one element alive. */
-export function usePreview() {
-  const el = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
+// Hearing a song's newest mixdown without opening the DAW: one at a time,
+// from a row's play button, with the bar at the bottom of Songs showing
+// where it is. One media element for the whole app, never one per row.
 
-  // A view can be left while a mixdown plays; nothing else stops it.
-  useEffect(
-    () => () => {
-      el.current?.pause();
-      el.current = null;
+interface PreviewState {
+  /** The file loaded in the player (playing or paused), or none. */
+  path: string | null;
+  /** The song it belongs to, for the bar. */
+  label: string;
+  paused: boolean;
+  timeSec: number;
+  /** 0 until the file says how long it is. */
+  durationSec: number;
+  /** Play this file; the one playing pauses, the paused one resumes. */
+  toggle: (path: string, label: string) => void;
+  /** Jump to a point, 0 to 1. */
+  seek: (fraction: number) => void;
+  stop: () => void;
+}
+
+let audio: HTMLAudioElement | null = null;
+
+export const usePreview = create<PreviewState>((set, get) => {
+  const idle = { path: null, label: "", paused: false, timeSec: 0, durationSec: 0 };
+  const drop = () => {
+    if (!audio) return;
+    audio.onended = audio.onerror = audio.ontimeupdate = audio.ondurationchange = null;
+    audio.pause();
+    audio = null;
+  };
+  return {
+    ...idle,
+    toggle: (path, label) => {
+      if (get().path === path && audio) {
+        if (audio.paused) void audio.play().then(() => set({ paused: false })).catch(() => get().stop());
+        else (audio.pause(), set({ paused: true }));
+        return;
+      }
+      drop();
+      const el = new Audio(audioSrc(path));
+      audio = el;
+      el.onended = () => get().stop();
+      // A moved or unreadable file just stops: the row already says when a
+      // mixdown is missing, and a dialog over a list would be worse.
+      el.onerror = () => get().stop();
+      el.ontimeupdate = () => set({ timeSec: el.currentTime });
+      el.ondurationchange = () => set({ durationSec: Number.isFinite(el.duration) ? el.duration : 0 });
+      set({ ...idle, path, label });
+      void el.play().catch(() => audio === el && get().stop());
     },
-    [],
-  );
+    seek: (fraction) => {
+      if (!audio || !get().durationSec) return;
+      audio.currentTime = Math.max(0, Math.min(1, fraction)) * get().durationSec;
+      set({ timeSec: audio.currentTime });
+    },
+    stop: () => {
+      drop();
+      set(idle);
+    },
+  };
+});
 
-  function stop() {
-    el.current?.pause();
-    el.current = null;
-    setPlaying(null);
-  }
-
-  function toggle(path: string) {
-    if (playing === path) return stop();
-    el.current?.pause();
-    const audio = new Audio(audioSrc(path));
-    audio.onended = () => setPlaying(null);
-    // A moved or unreadable file just stops: the row already flags a missing
-    // mixdown, and a dialog over a list of songs would be worse than silence.
-    audio.onerror = () => setPlaying(null);
-    el.current = audio;
-    void audio
-      .play()
-      .then(() => setPlaying(path))
-      .catch(() => setPlaying(null));
-  }
-
-  return { playing, toggle, stop };
+/** "0:42" from seconds. */
+export function clock(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

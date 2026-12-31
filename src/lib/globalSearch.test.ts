@@ -48,7 +48,7 @@ describe("search from the menu", () => {
 
 describe("the menu's destinations", () => {
   it("knows which destination a screen belongs to", () => {
-    expect(sectionOf("pipeline")).toBe("songs");
+    expect(sectionOf("song")).toBe("songs");
     expect(sectionOf("calendar")).toBe("releases");
     expect(sectionOf("duplicates")).toBe("cleanup");
     expect(sectionOf("crewMembers")).toBe("crew");
@@ -56,7 +56,9 @@ describe("the menu's destinations", () => {
   });
 
   it("shows tabs only where a destination has several screens", () => {
-    expect(tabsFor("library", false)).toEqual(["library", "pipeline"]);
+    expect(tabsFor("library", false)).toEqual([]);
+    expect(tabsFor("song", false)).toEqual([]);
+    expect(tabsFor("albums", false)).toEqual(["albums", "calendar"]);
     expect(tabsFor("digger", false)).toEqual([]);
   });
 

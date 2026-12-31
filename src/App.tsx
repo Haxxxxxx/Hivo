@@ -7,10 +7,11 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Sidebar } from "./components/Sidebar";
 import { SectionTabs } from "./components/SectionTabs";
 import { Dashboard } from "./components/Dashboard";
-import { LibraryView } from "./components/LibraryView";
+import { SongsView } from "./components/songs/SongsView";
+import { SongPage } from "./components/songs/SongPage";
+import { ToastHost } from "./components/ToastHost";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { LeftoversView } from "./components/LeftoversView";
-import { PipelineView } from "./components/PipelineView";
 import { AlbumsView } from "./components/AlbumsView";
 import { PeopleView } from "./components/PeopleView";
 import { SettingsView } from "./components/SettingsView";
@@ -334,6 +335,7 @@ export default function App() {
   const inCrew = useInCrew();
   const settingsLoaded = useAppStore((s) => s.settingsLoaded);
   const detailPath = useAppStore((s) => s.detailPath);
+  const songPath = useAppStore((s) => s.songPath);
   // One banner, but separate slots: a failed action never hides a load error
   // (dismissing clears them all). The most urgent one shows.
   const bannerError = useAppStore((s) => s.saveError ?? s.actionError ?? s.scanError ?? s.startupError);
@@ -425,10 +427,10 @@ export default function App() {
         <LocationNotice />
         <SectionTabs />
         {view === "dashboard" && <Dashboard />}
-        {view === "library" && <LibraryView />}
+        {view === "library" && <SongsView />}
+        {view === "song" && <SongPage key={songPath ?? ""} />}
         {view === "duplicates" && <DuplicatesView />}
         {view === "leftovers" && <LeftoversView />}
-        {view === "pipeline" && <PipelineView />}
         {view === "albums" && <AlbumsView />}
         {view === "people" && <PeopleView />}
         {view === "launch" && <LaunchKitView />}
@@ -443,13 +445,14 @@ export default function App() {
       </div>
       {/* Keyed so per-song drawer state (messages, inputs) resets on switch. Settings and the
           Launch Kit only hide it, so its tab and edits are still there on the way back. */}
-      <div className="contents" hidden={view === "settings" || view === "launch"}>
+      <div className="contents" hidden={view === "settings" || view === "launch" || view === "song"}>
         <ProjectDrawer key={detailPath ?? ""} />
       </div>
       <NewProjectModal />
       <FeedbackModal />
       <PackagePanel />
       <PackageConfirm />
+      <ToastHost />
       {!isTauri() && (
         <div className="absolute bottom-3 left-1/2 z-40 max-w-xl -translate-x-1/2 rounded-md border border-amber-400/40 bg-[#2a2112] px-4 py-2 text-xs text-amber-100 shadow-xl">
           {tr(T).browserBefore}{" "}

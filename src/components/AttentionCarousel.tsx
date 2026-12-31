@@ -31,6 +31,7 @@ const T = dict(
 );
 
 const LEVEL: Record<string, string> = {
+  unreadable: "#ff4040",
   "no-mixdown": "#ff4040",
   "stale-mixdown": "#ffc233",
   "missing-samples": "#ffc233",

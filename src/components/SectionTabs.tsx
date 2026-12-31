@@ -8,8 +8,6 @@ import { dict, tr } from "../i18n";
 
 const T = dict(
   {
-    library: "Library",
-    pipeline: "Pipeline",
     albums: "All releases",
     calendar: "By date",
     leftovers: "Leftovers",
@@ -18,7 +16,6 @@ const T = dict(
     crewReleases: "Releases",
     crewMembers: "Members",
     crewSettings: "Settings",
-    songs: "Songs",
     releases: "Releases",
     cleanup: "Cleanup",
     crew: "Crew",
@@ -28,8 +25,6 @@ const T = dict(
     notSynced: "Not synced yet",
   },
   {
-    library: "Bibliothèque",
-    pipeline: "Pipeline",
     albums: "Toutes les sorties",
     calendar: "Par date",
     leftovers: "Restes",
@@ -38,7 +33,6 @@ const T = dict(
     crewReleases: "Sorties",
     crewMembers: "Membres",
     crewSettings: "Réglages",
-    songs: "Sons",
     releases: "Sorties",
     cleanup: "Nettoyage",
     crew: "Crew",
@@ -49,7 +43,7 @@ const T = dict(
   },
 );
 
-type TabView = "library" | "pipeline" | "albums" | "calendar" | "leftovers" | "duplicates" | "crewBoard" | "crewReleases" | "crewMembers" | "crewSettings";
+type TabView = "albums" | "calendar" | "leftovers" | "duplicates" | "crewBoard" | "crewReleases" | "crewMembers" | "crewSettings";
 
 /** The screens of the destination you are in, as tabs above the page. A
  * destination with one screen has none. The crew's tabs also carry which
@@ -64,7 +58,7 @@ export function SectionTabs() {
   const section = sectionOf(view);
   const views = tabsFor(view, owner) as TabView[];
   if (views.length === 0 || (section === "crew" && !inCrew)) return null;
-  const label = section === "songs" ? t.songs : section === "releases" ? t.releases : section === "cleanup" ? t.cleanup : t.crew;
+  const label = section === "releases" ? t.releases : section === "cleanup" ? t.cleanup : t.crew;
   const go = (id: View) => (id === "albums" ? openAlbum(null) : setView(id));
 
   return (

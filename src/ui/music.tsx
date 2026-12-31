@@ -372,3 +372,38 @@ export function FieldRow({ field, onChange, bare = false }: { field: KitField; o
     </div>
   );
 }
+
+/** The mixdown state as a word in a column: Mix current, Mix outdated, No
+ * mixdown. The words carry it; the colour only backs them up. */
+export function MixdownText({ project }: { project: ProjectInfo }) {
+  const f = renderFreshness(project);
+  const m = MIX_STATE[f === "fresh" ? "fresh" : f === "none" ? "none" : "stale"];
+  const t = tr(T);
+  return (
+    <span className={`whitespace-nowrap text-[13px] ${f === "fresh" ? "text-ok" : f === "none" ? "text-engrave" : "text-warn"}`} title={t[`${m.key}Title`]}>
+      {t[`${m.key}Label`]}
+    </span>
+  );
+}
+
+/** The DAW a song was made in, as a small outlined tag next to its name. */
+export function DawBadge({ short, label }: { short: string; label?: string }) {
+  return (
+    <span title={label} className="shrink-0 rounded-[3px] border border-rule-strong px-1.5 py-px font-mono text-[11px] leading-4 text-body">
+      {short}
+    </span>
+  );
+}
+
+const KIT_TEXT = dict(
+  { notStarted: "Not started", needsYou: "Needs you", ready: "Ready", exported: "Exported", prefix: (s: string) => `Kit: ${s.toLowerCase()}` },
+  { notStarted: "Pas commencé", needsYou: "À compléter", ready: "Prêt", exported: "Exporté", prefix: (s: string) => `Kit : ${s.toLowerCase()}` },
+);
+
+/** Where a song's Launch Kit stands, as a word: orange-free, like every
+ * status in a column. `prefixed` is the board card's "Kit: needs you". */
+export function KitText({ state, prefixed = false }: { state: "notStarted" | "needsYou" | "ready" | "exported"; prefixed?: boolean }) {
+  const t = tr(KIT_TEXT);
+  const tone = state === "needsYou" ? "text-warn" : state === "notStarted" ? "text-engrave" : "text-ok";
+  return <span className={`whitespace-nowrap text-[13px] ${tone}`}>{prefixed ? t.prefix(t[state]) : t[state]}</span>;
+}

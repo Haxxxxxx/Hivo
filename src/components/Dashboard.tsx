@@ -410,10 +410,10 @@ function MyDashboard({ editing }: { editing: boolean }) {
               <TileLink onClick={() => (useAppStore.getState().resetLibraryFilters(), setView("library"))}>
                 <StatTile icon={<Music2 size={15} />} label={t.songs} value={songs.length} />
               </TileLink>
-              <TileLink onClick={() => setView("pipeline")}>
+              <TileLink onClick={() => (usePipelineView.getState().setView("mine", "board"), setView("library"))}>
                 <StatTile icon={<Sparkles size={15} />} label={t.inProgress} value={inProgress} />
               </TileLink>
-              <TileLink onClick={() => setView("pipeline")}>
+              <TileLink onClick={() => (usePipelineView.getState().setView("mine", "board"), setView("library"))}>
                 <StatTile icon={<Trophy size={15} />} label={t.finished} value={finished} />
               </TileLink>
               <TileLink onClick={() => useAppStore.getState().openAlbum(null)}>

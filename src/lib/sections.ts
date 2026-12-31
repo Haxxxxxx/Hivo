@@ -1,5 +1,5 @@
-// The menu's destinations. A destination can hold several screens (Songs is
-// the library and the pipeline), which show as tabs at the top of the page.
+// The menu's destinations. A destination can hold several screens (Releases
+// is the list and the dates), which show as tabs at the top of the page.
 // Pure: the menu and the tab bar both read this.
 import type { View } from "../store/useAppStore";
 
@@ -8,7 +8,7 @@ export type SectionId = "home" | "songs" | "releases" | "launch" | "crew" | "inb
 /** The screens of each destination; the first is where the menu entry goes. */
 export const SECTION_VIEWS: Record<SectionId, View[]> = {
   home: ["dashboard"],
-  songs: ["library", "pipeline"],
+  songs: ["library", "song"],
   releases: ["albums", "calendar"],
   launch: ["launch"],
   crew: ["crewBoard", "crewReleases", "crewMembers", "crewSettings"],
@@ -27,12 +27,15 @@ export function sectionOf(view: View): SectionId {
   return "home";
 }
 
+/** Pages reached from inside a destination (one song), never a tab. */
+const DETAIL: View[] = ["song"];
+
 /** The crew's members and settings pages are the owner's. */
 const OWNER_ONLY: View[] = ["crewMembers", "crewSettings"];
 
 /** The tabs to show above a screen: its destination's screens, or none when
  * the destination has only one. */
 export function tabsFor(view: View, crewOwner: boolean): View[] {
-  const views = SECTION_VIEWS[sectionOf(view)].filter((v) => crewOwner || !OWNER_ONLY.includes(v) || v === view);
+  const views = SECTION_VIEWS[sectionOf(view)].filter((v) => !DETAIL.includes(v) && (crewOwner || !OWNER_ONLY.includes(v) || v === view));
   return views.length > 1 ? views : [];
 }

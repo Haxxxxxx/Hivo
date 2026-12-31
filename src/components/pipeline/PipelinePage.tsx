@@ -88,7 +88,7 @@ export function PipelinePage({ title, sub, source, empty }: { title: string; sub
         </div>
       )}
       <PipelineSourceProvider value={source}>
-        {empty ?? (view === "list" ? <PipelineList /> : view === "table" ? <PipelineTable /> : <PipelineBoard />)}
+        {empty ?? (view === "table" ? <PipelineTable /> : <div className="flex min-h-0 flex-1 flex-col px-6 pt-4">{view === "list" ? <PipelineList /> : <PipelineBoard />}</div>)}
       </PipelineSourceProvider>
     </div>
   );

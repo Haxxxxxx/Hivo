@@ -71,12 +71,14 @@ const DEFAULT_SETTINGS: Settings = {
 
 export type View =
   | "dashboard"
+  // Songs: the library as a list, a board or a table (SongsView).
   | "library"
+  // One song, on its own page (SongPage).
+  | "song"
   // Songs saved several times over the same material (DuplicatesView).
   | "duplicates"
   // Folders whose song is gone (LeftoversView).
   | "leftovers"
-  | "pipeline"
   | "albums"
   | "people"
   | "launch"
@@ -210,6 +212,9 @@ interface AppState {
   sortDir: SortDir;
   statusFilter: StatusFilter;
   tagFilter: string | null;
+  /** Only the tracks of this release (its id). */
+  releaseFilter: string | null;
+  setReleaseFilter: (id: string | null) => void;
   pluginFilter: string | null;
   /** Only songs with missing plugins or samples. */
   problemsOnly: boolean;
@@ -227,6 +232,10 @@ interface AppState {
   openPersonId: string | null;
   /** Song shown in the Launch Kit view. */
   launchPath: string | null;
+  /** Song shown on its own page (view "song"). */
+  songPath: string | null;
+  /** Open a song's full page; the drawer closes. */
+  openSongPage: (path: string) => void;
   newProject: NewProjectDraft | null;
   /** What the feedback form opens on ("Report this" on an error prefills it). */
   feedback: FeedbackDraft | null;
@@ -697,7 +706,9 @@ export const useAppStore = create<AppState>((set, get) => {
     if (favs.some((f) => map.has(f))) void get().updateSettings({ favorites: favs.map((f) => map.get(f) ?? f) });
     const open = get().detailPath;
     const kit = get().launchPath;
+    const page = get().songPath;
     set({
+      songPath: page && map.has(page) ? map.get(page)! : page,
       detailPath: open && map.has(open) ? map.get(open)! : open,
       // The Launch Kit follows a "Save as" too, instead of showing another song.
       launchPath: kit && map.has(kit) ? map.get(kit)! : kit,
@@ -807,6 +818,8 @@ export const useAppStore = create<AppState>((set, get) => {
     sortDir: "desc",
     statusFilter: null,
     tagFilter: null,
+    releaseFilter: null,
+    setReleaseFilter: (releaseFilter) => set({ releaseFilter }),
     pluginFilter: null,
     problemsOnly: false,
     showArchived: false,
@@ -875,7 +888,7 @@ export const useAppStore = create<AppState>((set, get) => {
     clearSettingsSection: () => set({ settingsSection: null }),
     setSearch: (search) => set({ search }),
     resetLibraryFilters: () =>
-      set({ search: "", statusFilter: null, tagFilter: null, pluginFilter: null, problemsOnly: false, favoritesOnly: false, showArchived: false, folderFilter: null }),
+      set({ search: "", statusFilter: null, tagFilter: null, releaseFilter: null, pluginFilter: null, problemsOnly: false, favoritesOnly: false, showArchived: false, folderFilter: null }),
     folderFilter: null,
     setFolderFilter: (folderFilter) => set({ folderFilter }),
 
@@ -1235,6 +1248,8 @@ export const useAppStore = create<AppState>((set, get) => {
     openAlbum: (openAlbumId) => set((s) => ({ openAlbumId, view: "albums", settingsSection: null, detailPath: s.view === "albums" ? s.detailPath : null })),
     openPerson: (openPersonId) => set((s) => ({ openPersonId, view: "people", settingsSection: null, detailPath: s.view === "people" ? s.detailPath : null })),
     openLaunchKit: (launchPath) => set({ launchPath, view: "launch", detailPath: null }),
+    songPath: null,
+    openSongPage: (songPath) => set({ songPath, view: "song", settingsSection: null, detailPath: null }),
 
     setKitEdit: (path, id, value) => {
       const kit = get().workspace.songs[path]?.launchKit ?? {};

@@ -60,3 +60,9 @@ Read `styles.css` (and its `@import`s) before styling, and each component's `REA
 ## Language
 
 Every visible word in the components comes in English and French. They follow the viewer's browser: French when it prefers `fr`, else English (the app pins it from Settings → Language). Leave room for the French, which runs longer: "Mix current" is "Mix à jour", "Needs you" is "À compléter", "2 need you · 1 to check" is "2 à compléter · 1 à vérifier".
+
+## Added with V2 Songs (area 3)
+
+- `MenuButton` (`src/ui/controls.tsx`): a key that opens a menu of choices. With `value` it is a filter (the key reads "Label: picked" and gets the cream border); without, each item is an action. Use it instead of a native `<select>` dressed as a button.
+- `MixdownText`, `KitText`, `DawBadge` (`src/ui/music.tsx`): the mixdown state and the Launch Kit state as plain coloured text (ok / warn / engrave, never a pill), and the DAW's short name in a thin outlined badge next to a song title.
+- Selection in a table or on a card is `bg-raised` or a cream border; a pressed filter key gets the cream border. No orange for either.

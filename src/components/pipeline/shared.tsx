@@ -32,7 +32,7 @@ export const T_PIPELINE = dict(
     // List and table headers
     song: "Song",
     column: "Column",
-    saved: "Saved",
+    saved: "Last saved",
     bpm: "BPM",
     key: "Key",
     tags: "Tags",
@@ -135,7 +135,7 @@ export const T_PIPELINE = dict(
     viewLabel: "Vue",
     song: "Son",
     column: "Colonne",
-    saved: "Enregistré",
+    saved: "Dernière sauvegarde",
     bpm: "BPM",
     key: "Tonalité",
     tags: "Tags",
@@ -233,7 +233,7 @@ export const CARD_FOCUS = "focus-visible:outline-2 focus-visible:outline-cream";
  * itself is only a mouse target), plain text when it doesn't (a crewmate's
  * song not on this computer), so nothing focusable does nothing. */
 export function CardTitle({ item, className = "" }: { item: PipelineItem; className?: string }) {
-  if (!item.open) return <span className={`truncate font-medium text-cream ${className}`}>{item.title}</span>;
+  if (!item.open) return <span className={`truncate font-semibold text-cream ${className}`}>{item.title}</span>;
   return (
     <button
       type="button"
@@ -242,7 +242,7 @@ export function CardTitle({ item, className = "" }: { item: PipelineItem; classN
         item.open?.();
       }}
       aria-pressed={item.selected ?? undefined}
-      className={`min-w-0 truncate rounded text-left font-medium text-cream hover:underline ${CARD_FOCUS} ${className}`}
+      className={`min-w-0 truncate rounded text-left font-semibold text-cream hover:underline ${CARD_FOCUS} ${className}`}
     >
       {item.title}
     </button>
@@ -609,19 +609,19 @@ export function ColumnHeader({
               cancelled.current = false;
               setEditing(false);
             }}
-            className="min-w-0 flex-1 rounded border border-hot bg-chassis px-1 py-0 text-xs font-medium text-cream focus:outline-none"
+            className="min-w-0 flex-1 rounded border border-cream bg-well px-1.5 py-0.5 text-sm font-medium text-cream focus:outline-none"
           />
         ) : (
           <button
             onDoubleClick={startEditing}
             onKeyDown={(e) => source.editable && (e.key === "Enter" || e.key === "F2") && (e.preventDefault(), startEditing())}
             title={source.editable ? t.renameHint : undefined}
-            className="min-w-0 truncate text-left text-xs font-medium text-cream"
+            className="min-w-0 truncate text-left font-display text-[22px] font-semibold uppercase leading-[26px] tracking-[0.01em] text-cream"
           >
             {column.name}
           </button>
         )}
-        <span className="shrink-0 text-xs text-engrave">{count}</span>
+        <span className="shrink-0 font-mono text-xs text-engrave">{count}</span>
       </div>
       {renamed && !editing && (
         <div className="mt-0.5 pl-[34px] font-mono text-[10.5px] uppercase tracking-wider text-engrave" title={t.stageCrewSees}>
@@ -792,7 +792,7 @@ export function BoardSwitcher({ boards, moveToBoard }: { boards?: PipelineSource
         }
       }}
       onBlur={(e) => commit(e.currentTarget.value)}
-      className="w-36 rounded-md border border-hot bg-chassis px-3 py-1.5 text-sm text-cream focus:outline-none"
+      className="w-36 rounded border border-cream bg-well px-3 py-1.5 text-sm text-cream focus:outline-none"
     />
   );
 
@@ -844,9 +844,9 @@ export function BoardSwitcher({ boards, moveToBoard }: { boards?: PipelineSource
               // the end of the header altogether.
               className={`flex items-center gap-2 rounded-md border px-3.5 py-1.5 text-sm ${
                 dropOn === b.id
-                  ? "border-dashed border-hot bg-hot/20 text-cream"
+                  ? "border-dashed border-cream bg-raised text-cream"
                   : b.id === boards.active
-                    ? "border-hot/60 bg-hot/10 font-medium text-cream"
+                    ? "border-cream bg-raised font-medium text-cream"
                     : "border-rule text-engrave hover:border-rule-strong hover:text-cream"
               }`}
             >
@@ -917,7 +917,7 @@ export function SourceError() {
   const { error, clearError } = useSource();
   if (!error) return null;
   return (
-    <div className="mx-4 mt-3 flex items-center gap-2 rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">
+    <div className="mb-3 flex items-center gap-2 rounded border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">
       <span className="min-w-0 flex-1">{error}</span>
       {clearError && (
         <button onClick={clearError} aria-label={tr(T_PIPELINE).dismiss} className="shrink-0 rounded p-0.5 text-engrave hover:text-cream">
