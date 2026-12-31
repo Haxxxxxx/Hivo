@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Plus, Search, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Plus, X } from "lucide-react";
 import { addLink, confirmLink, linkVerified, mergeProfile, removeLink } from "../lib/profiles";
 import { useAppStore } from "../store/useAppStore";
 import * as api from "../lib/tauri";
 import { dict, plural, tr } from "../i18n";
 import type { LookupCandidate, MatchInfo, Person, PlatformLink, SpotifyStatus } from "../types";
-import { input, sectionLabel, btnSm, btnPrimarySm } from "./ui";
+import { input, btnSm } from "./ui";
 import { errorText } from "../lib/errors";
 
 // A person's streaming and social profiles, with the IDs distributors ask
@@ -122,13 +122,13 @@ export function Profiles({ person }: { person: Person }) {
   }, []);
 
   return (
-    <div className="mt-6">
-      <div className="mb-2 flex items-center gap-3">
-        <div className={sectionLabel}>{t.title}</div>
-        {person.lookedUpAt && <span className="text-[11px] text-engrave">{t.lookedUp(person.lookedUpAt.slice(0, 10))}</span>}
-        <button onClick={() => setOpen(!open)} className={`${btnSm} ml-auto`}>
-          <Search size={12} /> {links.length ? t.lookUpAgain : t.lookUp}
+    <div>
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <h2 className="font-display text-[22px] font-semibold uppercase leading-[26px] tracking-[0.01em] text-cream">{t.title}</h2>
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className={btnSm}>
+          {links.length ? t.lookUpAgain : t.lookUp}
         </button>
+        {person.lookedUpAt && <span className="w-full text-[13px] leading-[18px] text-engrave">{t.lookedUp(person.lookedUpAt.slice(0, 10))}</span>}
       </div>
 
       {open && (
@@ -146,10 +146,10 @@ export function Profiles({ person }: { person: Person }) {
         />
       )}
 
-      {links.length === 0 && !open && <p className="text-xs text-engrave">{t.none}</p>}
+      {links.length === 0 && !open && <p className="rounded border border-rule bg-panel px-4 py-3.5 text-[13px] leading-[18px] text-body shadow-plate">{t.none}</p>}
 
       {person.spotify && (
-        <div className="mb-3 flex items-center gap-3 rounded-md border border-rule bg-panel px-3 py-2">
+        <div className="mb-3 flex items-center gap-3 rounded border border-rule bg-panel px-3 py-2">
           {person.spotify.imageUrl && <img src={person.spotify.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover" />}
           <div className="min-w-0 text-xs text-body">
             {person.spotify.followers != null || person.spotify.popularity != null ? (
@@ -180,7 +180,7 @@ export function Profiles({ person }: { person: Person }) {
         return (
           <div key={cat} className="mb-3">
             <div className="mb-1 text-[10.5px] uppercase tracking-[0.14em] text-engrave">{t[cat]}</div>
-            <div className="overflow-hidden rounded-lg border border-rule">
+            <div className="overflow-hidden rounded border border-rule">
               {group.map((l) => (
                 <LinkRow
                   key={`${l.platform}:${l.id ?? l.url}`}
@@ -338,7 +338,7 @@ function LookupPanel({
   };
 
   return (
-    <div className="mb-3 rounded-md border border-rule-strong bg-raised p-3">
+    <div className="mb-3 rounded border border-rule-strong bg-raised p-3">
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
@@ -347,7 +347,7 @@ function LookupPanel({
         }}
       >
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.searchPlaceholder} maxLength={120} className={`${input} py-1.5 text-xs`} />
-        <button type="submit" disabled={searching || query.trim().length < 2} className={`${btnPrimarySm}`}>
+        <button type="submit" disabled={searching || query.trim().length < 2} className={btnSm}>
           {searching ? t.searching : t.search}
         </button>
         <button type="button" onClick={onClose} aria-label={t.cancel} className="rounded p-1 text-engrave hover:bg-rule hover:text-cream">
@@ -380,7 +380,7 @@ function LookupPanel({
           </button>
         </p>
       )}
-      {error && <div role="alert" className="mt-2 rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{error}</div>}
+      {error && <div role="alert" className="mt-2 rounded border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{error}</div>}
       {candidates && candidates.length === 0 && !searching && <p className="mt-2 text-xs text-engrave">{t.noResults}</p>}
       {candidates && candidates.length > 0 && (
         <ul className="mt-2 flex flex-col gap-1">

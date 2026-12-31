@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type MouseEvent } from "react";
-import { Check, Copy, ExternalLink, FolderOpen, NotebookPen, Pause, Play } from "lucide-react";
+import { Fragment, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Check, Copy, FolderOpen, Pause, Play, Plus } from "lucide-react";
 import { useDigger } from "../store/useDigger";
 import { useAppStore } from "../store/useAppStore";
 import * as api from "../lib/tauri";
@@ -7,7 +7,8 @@ import { prodMatch, youtubeId } from "../lib/digger";
 import { formatRelative } from "../lib/format";
 import { dict, tr } from "../i18n";
 import type { BeatFile, ProdFile, SavedLead } from "../types";
-import { ConfirmButton } from "../ui";
+import { Checkbox, ConfirmButton, btnSm } from "../ui";
+import { startSongFromBeat } from "./digger/startSong";
 import { ConvertButton, LikeChip, chip, secondary } from "./DigResults";
 
 // The Digger's "Saved prods" tab: every lead saved with "Save to Prods"
@@ -33,10 +34,7 @@ const T = dict(
     downloadsUnreadable: "Downloads couldn't be read: allow Hivo in the system settings (Privacy → Files and folders on a Mac).",
     playBeat: (name: string) => `Play ${name}`,
     pauseBeat: (name: string) => `Pause ${name}`,
-    play: "Play",
     playTitle: (title: string) => `Play ${title}`,
-    open: "Open",
-    openTitle: (title: string) => `Open ${title} in the browser`,
     showFile: "Show file",
     remove: "Remove",
     confirmRemove: "Delete the lead file?",
@@ -46,9 +44,16 @@ const T = dict(
     copied: "Copied",
     copyManual: "Selected: press ⌘C / Ctrl+C",
     savedOn: (when: string) => `Saved ${when}`,
-    bpm: (n: number) => `${Math.round(n)} BPM`,
-    hasNotes: "Has notes",
-    notes: "Notes",
+    hasNotes: "Has a note",
+    addNote: "Add a note",
+    colProd: "Prod",
+    colBpm: "BPM",
+    colKey: "Key",
+    colNote: "Note",
+    startSong: "Start a song",
+    startSongTitle: "A new song from this beat: its notes and phone memos move to the song; the beat file stays where it is",
+    openYoutube: "Open in YouTube",
+    openLink: "Open link",
     openNotes: (title: string) => `Notes on ${title}`,
     notThis: "Not this beat",
     notThisTitle: (name: string) => `${name} isn't this prod: stop showing it as "In your prods".`,
@@ -73,10 +78,7 @@ const T = dict(
     downloadsUnreadable: `Téléchargements n'a pas pu être lu${NB}: autorise Hivo dans les réglages du système (Confidentialité → Fichiers et dossiers sur Mac).`,
     playBeat: (name: string) => `Écouter ${name}`,
     pauseBeat: (name: string) => `Pause ${name}`,
-    play: "Écouter",
     playTitle: (title: string) => `Écouter ${title}`,
-    open: "Ouvrir",
-    openTitle: (title: string) => `Ouvrir ${title} dans le navigateur`,
     showFile: "Voir le fichier",
     remove: "Retirer",
     confirmRemove: "Supprimer le fichier de la prod ?",
@@ -86,9 +88,16 @@ const T = dict(
     copied: "Copié",
     copyManual: "Sélectionné : fais ⌘C / Ctrl+C",
     savedOn: (when: string) => `Enregistrée ${when}`,
-    bpm: (n: number) => `${Math.round(n)} BPM`,
-    hasNotes: "A des notes",
-    notes: "Notes",
+    hasNotes: "A une note",
+    addNote: "Ajouter une note",
+    colProd: "Prod",
+    colBpm: "BPM",
+    colKey: "Tonalité",
+    colNote: "Note",
+    startSong: "Démarrer un son",
+    startSongTitle: "Un nouveau son à partir de cette prod : ses notes et ses mémos du téléphone passent au son ; le fichier de la prod reste où il est",
+    openYoutube: "Ouvrir dans YouTube",
+    openLink: "Ouvrir le lien",
     openNotes: (title: string) => `Notes sur ${title}`,
     notThis: "Pas cette prod",
     notThisTitle: (name: string) => `${name} n'est pas cette prod${NB}: ne plus l'afficher « Dans tes prods ».`,
@@ -129,53 +138,75 @@ export function SavedLeads({ beats, playingBeat, onPlayBeat, selected, onSelect 
   const files = prodScan?.files ?? [];
   const byName = useMemo(() => beats.slice().sort((a, b) => a.name.localeCompare(b.name)).slice(0, MAX_LINK_OPTIONS), [beats]);
 
+  const demoMode = useAppStore((s) => s.demoMode);
+
   return (
-    <div className="flex flex-col gap-2" aria-label={t.title}>
-      {leadError && <div role="alert" className="rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{leadError}</div>}
+    <div className="flex max-w-[1100px] flex-col gap-3" aria-label={t.title}>
+      {leadError && <div role="alert" className={ALERT}>{leadError}</div>}
       {leads.length === 0 ? (
-        <p className="p-4 text-sm text-engrave">{t.empty}</p>
+        <p className="py-4 text-sm text-engrave">{t.empty}</p>
       ) : (
         <>
-          <ul className="flex flex-col gap-2">
-            {leads.map((lead) => {
-              if (lead.unrecognised) return <UnrecognisedRow key={lead.path} lead={lead} />;
-              const found = prodMatch(lead, beats, files, leadBeats?.[lead.hash]);
-              return (
-              <LeadRow
-                key={lead.path}
-                lead={lead}
-                beat={found?.beat ?? null}
-                file={found?.file ?? null}
-                manual={leadBeats?.[lead.hash]}
-                linkable={byName}
-                playingBeat={playingBeat}
-                onPlayBeat={onPlayBeat}
-                selected={selected === lead.hash}
-                onSelect={(e) => onSelect(lead.hash, e)}
-              />
-              );
-            })}
-          </ul>
-          {moveError && <div role="alert" className="rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{moveError}</div>}
-          <p className="px-1 text-[11px] text-engrave">{t.downloadedHint}</p>
-          <label className="flex cursor-pointer items-start gap-2 px-1 text-xs text-body">
-            <input
-              type="checkbox"
-              checked={lookInDownloads}
-              onChange={(e) => void updateSettings({ prodMatchDownloads: e.target.checked }).then(() => reload())}
-              className="mt-0.5 accent-orange-500"
-            />
-            <span>
+          <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr>
+                <th className={`${TH} w-[52px]`} />
+                <th scope="col" className={TH}>
+                  {t.colProd}
+                </th>
+                <th scope="col" className={`${TH} w-[64px] text-right`}>
+                  {t.colBpm}
+                </th>
+                <th scope="col" className={`${TH} w-[64px]`}>
+                  {t.colKey}
+                </th>
+                <th scope="col" className={`${TH} w-[120px]`}>
+                  {t.colNote}
+                </th>
+                <th className={`${TH} w-[290px]`} />
+              </tr>
+            </thead>
+            <tbody>
+              {leads.map((lead) => {
+                if (lead.unrecognised) return <UnrecognisedRow key={lead.path} lead={lead} />;
+                const found = prodMatch(lead, beats, files, leadBeats?.[lead.hash]);
+                return (
+                  <LeadRow
+                    key={lead.path}
+                    lead={lead}
+                    beat={found?.beat ?? null}
+                    file={found?.file ?? null}
+                    manual={leadBeats?.[lead.hash]}
+                    linkable={byName}
+                    playingBeat={playingBeat}
+                    onPlayBeat={onPlayBeat}
+                    selected={selected === lead.hash}
+                    onSelect={(e) => onSelect(lead.hash, e)}
+                    canStart={!demoMode}
+                  />
+                );
+              })}
+            </tbody>
+          </table>
+          {moveError && <div role="alert" className={ALERT}>{moveError}</div>}
+          <p className="text-[13px] leading-[18px] text-engrave">{t.downloadedHint}</p>
+          <Checkbox checked={lookInDownloads} onChange={(on) => void updateSettings({ prodMatchDownloads: on }).then(() => reload())}>
+            <span className="text-[13px] text-body">
               {t.lookInDownloads}
-              <span className="block text-[11px] text-engrave">{t.lookInDownloadsHint}</span>
+              <span className="block leading-[18px] text-engrave">{t.lookInDownloadsHint}</span>
             </span>
-          </label>
-          {lookInDownloads && prodScan?.downloadsUnreadable && <p className="px-1 text-[11px] text-warn">{t.downloadsUnreadable}</p>}
+          </Checkbox>
+          {lookInDownloads && prodScan?.downloadsUnreadable && <p className="text-[13px] text-warn">{t.downloadsUnreadable}</p>}
         </>
       )}
     </div>
   );
 }
+
+const ALERT = "rounded border border-missing/40 bg-missing/10 px-3 py-2 text-[13px] text-cream";
+const TH = "border-b border-rule-strong px-2.5 py-2.5 text-left font-mono text-[10.5px] font-normal uppercase tracking-[0.14em] text-engrave";
+const TD = "border-b border-rule px-2.5 py-2 align-middle";
+const quiet = "rounded text-body underline underline-offset-2 hover:text-cream focus-visible:outline-2 focus-visible:outline-cream";
 
 /** Copying the raw video address: the button sits in the actions row (left
  * of Convert), the address itself is shown as text; when the clipboard is
@@ -196,26 +227,28 @@ function useCopyLink(url: string) {
   return { state, field, copy };
 }
 
-/** The main action's look (orange), same shape as the other row buttons. */
-const primary = "rounded bg-hot px-2.5 py-1.5 text-xs font-semibold text-chassis hover:bg-hot-hover";
-
 /** A `.md` in `_leads` that doesn't read as a lead: shown, revealable, deletable. */
 function UnrecognisedRow({ lead }: { lead: SavedLead }) {
   const t = tr(T);
   const deleteLead = useDigger((s) => s.deleteLead);
   return (
-    <li className="flex flex-col gap-1.5 rounded border border-dashed border-rule bg-panel px-3 py-2">
-      <span className="truncate text-sm text-body" title={lead.path}>
-        {lead.title}.md
-      </span>
-      <p className="text-[11px] text-engrave">{t.unrecognised}</p>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" onClick={() => void api.revealInFileManager(lead.path)} className={`${secondary} flex items-center gap-1`}>
-          <FolderOpen size={11} aria-hidden /> {t.showFile}
-        </button>
-        <ConfirmButton label={t.remove} confirmLabel={t.confirmRemove} onConfirm={() => void deleteLead(lead.path)} className="ml-auto text-xs text-engrave hover:text-missing" />
-      </div>
-    </li>
+    <tr>
+      <td className={TD} />
+      <td colSpan={3} className={TD}>
+        <span className="block truncate text-body" title={lead.path}>
+          {lead.title}.md
+        </span>
+        <span className="block text-[13px] leading-[18px] text-engrave">{t.unrecognised}</span>
+      </td>
+      <td colSpan={2} className={TD}>
+        <span className="flex items-center justify-end gap-3">
+          <button type="button" onClick={() => void api.revealInFileManager(lead.path)} className={btnSm}>
+            <FolderOpen size={14} aria-hidden /> {t.showFile}
+          </button>
+          <ConfirmButton label={t.remove} confirmLabel={t.confirmRemove} onConfirm={() => void deleteLead(lead.path)} className={`${quiet} text-[13px]`} />
+        </span>
+      </td>
+    </tr>
   );
 }
 
@@ -231,9 +264,14 @@ interface RowProps {
   onPlayBeat: (b: BeatFile) => void;
   selected: boolean;
   onSelect: (e?: MouseEvent) => void;
+  /** "Start a song" is off on sample data, like in the notes panel. */
+  canStart: boolean;
 }
 
-function LeadRow({ lead, beat, file, manual, linkable, playingBeat, onPlayBeat, selected, onSelect }: RowProps) {
+/** One saved prod: the row says what it is and offers the two things you do
+ * most (start a song on it, open it); selecting it opens its notes beside
+ * the list and unfolds the rest (link, convert, the file, the beat it is). */
+function LeadRow({ lead, beat, file, manual, linkable, playingBeat, onPlayBeat, selected, onSelect, canStart }: RowProps) {
   const t = tr(T);
   const moveProdToBeats = useDigger((s) => s.moveProdToBeats);
   const [moving, setMoving] = useState(false);
@@ -243,138 +281,151 @@ function LeadRow({ lead, beat, file, manual, linkable, playingBeat, onPlayBeat, 
   const hasNote = useAppStore((s) => !!s.workspace.leadNotes?.[lead.hash]);
   const id = lead.url ? youtubeId(lead.url) : null;
   const link = useCopyLink(lead.url);
-  const facts = [
-    lead.producer,
-    lead.year,
-    lead.bpm != null ? t.bpm(lead.bpm) : "",
-    lead.key ?? "",
-    t.savedOn(lead.savedOn || formatRelative(lead.modifiedAtMs)),
-  ].filter(Boolean);
+  const who = [lead.producer, lead.year].filter(Boolean).join(", ");
+  const sub = [who, t.savedOn(lead.savedOn || formatRelative(lead.modifiedAtMs))].filter(Boolean).join(" · ");
   const localPlaying = !!beat && playingBeat === beat.path;
+  const cell = `${TD} ${selected ? "bg-raised" : ""}`;
 
   return (
-    <li onClick={(e) => onSelect(e)} className={`flex cursor-pointer flex-col gap-1.5 rounded border px-3 py-2 ${selected ? "border-cream bg-raised" : "border-rule bg-panel hover:bg-raised"}`}>
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 truncate text-sm text-cream" title={lead.title}>
-              {lead.title}
-            </span>
-            {hasNote && (
-              <span title={t.hasNotes} className="shrink-0 text-body">
-                <NotebookPen size={12} aria-label={t.hasNotes} />
-              </span>
-            )}
+    <Fragment>
+      <tr onClick={(e) => onSelect(e)} className={`cursor-pointer ${selected ? "" : "hover:bg-row-hover"}`}>
+        <td className={cell}>
+          {beat ? (
+            <button type="button" onClick={() => onPlayBeat(beat)} aria-label={localPlaying ? t.pauseBeat(beat.name) : t.playBeat(beat.name)} title={beat.name} className={`${btnSm} !px-2`}>
+              {localPlaying ? <Pause size={13} aria-hidden /> : <Play size={13} aria-hidden />}
+            </button>
+          ) : id ? (
+            <button type="button" onClick={() => setPlaying({ id, title: lead.title })} aria-label={t.playTitle(lead.title)} className={`${btnSm} !px-2`}>
+              <Play size={13} aria-hidden />
+            </button>
+          ) : null}
+        </td>
+        <td className={cell}>
+          <span className="block truncate font-semibold text-cream" title={lead.title}>
+            {lead.title}
+          </span>
+          <span className="flex min-w-0 items-center gap-2">
             {beat && (
-              <span className={`${chip(true)} shrink-0 whitespace-nowrap`} title={beat.path}>
+              <span className={`${chip(true)} shrink-0 whitespace-nowrap !py-0`} title={beat.path}>
                 {t.inProds}
               </span>
             )}
             {file && (
-              <span className={`${chip(true)} shrink-0 whitespace-nowrap`} title={t.foundAt(file.path)}>
+              <span className={`${chip(true)} shrink-0 whitespace-nowrap !py-0`} title={t.foundAt(file.path)}>
                 {file.place === "downloads" ? t.inDownloads : t.inProds}
               </span>
             )}
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-engrave">
-            {beat && manual === undefined && (
-              <button type="button" onClick={() => setLeadBeat(lead.hash, null)} title={t.notThisTitle(beat.name)} className="underline hover:text-cream">
-                {t.notThis}
+            <span className="min-w-0 truncate text-[13px] leading-[18px] text-engrave">{sub}</span>
+          </span>
+        </td>
+        <td className={`${cell} text-right font-mono text-xs text-body`}>{lead.bpm != null ? Math.round(lead.bpm) : ""}</td>
+        <td className={`${cell} font-mono text-xs text-body`}>{lead.key ?? ""}</td>
+        <td className={cell}>
+          <button type="button" onClick={() => onSelect()} aria-label={t.openNotes(lead.title)} aria-pressed={selected} className={`${quiet} text-[13px] ${hasNote ? "" : "!text-engrave"}`}>
+            {hasNote ? t.hasNotes : t.addNote}
+          </button>
+        </td>
+        <td className={cell}>
+          <span className="flex items-center justify-end gap-2">
+            {beat && canStart && (
+              <button type="button" title={t.startSongTitle} onClick={() => startSongFromBeat(beat)} className={btnSm}>
+                <Plus size={14} aria-hidden /> {t.startSong}
               </button>
             )}
-            {manual !== undefined && (
-              <>
-                <span>{manual === null ? t.unlinkedByHand : t.linkedByHand}</span>
-                <button type="button" onClick={() => setLeadBeat(lead.hash, undefined)} className="underline hover:text-cream">
-                  {t.resetLink}
+            {lead.url && (
+              <button type="button" onClick={() => void api.openExternal(lead.url)} className={btnSm}>
+                {id ? t.openYoutube : t.openLink}
+              </button>
+            )}
+          </span>
+        </td>
+      </tr>
+      {selected && (
+        <tr>
+          <td className={`${TD} bg-raised`} />
+          <td colSpan={5} className={`${TD} bg-raised !pt-0 pb-3`}>
+            <div className="flex flex-col gap-2">
+              {lead.traits.length > 0 && <div className="truncate text-[13px] text-body">{lead.traits.join(" · ")}</div>}
+              {lead.summary && <p className="line-clamp-2 text-[13px] leading-[18px] text-body">{lead.summary}</p>}
+              {lead.url ? (
+                <input
+                  ref={link.field}
+                  readOnly
+                  value={lead.url}
+                  onFocus={(e) => e.currentTarget.select()}
+                  aria-label={t.link}
+                  className="w-full bg-transparent font-mono text-xs text-engrave focus:text-cream focus:outline-none"
+                />
+              ) : (
+                <p className="text-[13px] text-engrave">{t.noLink}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-engrave">
+                {beat && manual === undefined && (
+                  <button type="button" onClick={() => setLeadBeat(lead.hash, null)} title={t.notThisTitle(beat.name)} className={quiet}>
+                    {t.notThis}
+                  </button>
+                )}
+                {manual !== undefined && (
+                  <>
+                    <span>{manual === null ? t.unlinkedByHand : t.linkedByHand}</span>
+                    <button type="button" onClick={() => setLeadBeat(lead.hash, undefined)} className={quiet}>
+                      {t.resetLink}
+                    </button>
+                  </>
+                )}
+                {!beat && !file && linkable.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => e.target.value && setLeadBeat(lead.hash, e.target.value)}
+                    aria-label={t.linkBeatLabel(lead.title)}
+                    className="h-8 max-w-[18rem] rounded border border-rule-strong bg-well px-2 text-[13px] text-body focus:border-cream focus:outline-none"
+                  >
+                    <option value="">{t.linkBeat}</option>
+                    {linkable.map((b) => (
+                      <option key={b.path} value={b.path}>
+                        {b.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {file?.place === "downloads" && (
+                  <button
+                    type="button"
+                    disabled={moving}
+                    onClick={() => {
+                      setMoving(true);
+                      void moveProdToBeats(file.path).finally(() => setMoving(false));
+                    }}
+                    title={t.moveTitle(file.name)}
+                    className={`${secondary} flex items-center gap-1`}
+                  >
+                    <FolderOpen size={11} aria-hidden /> {t.moveToBeats}
+                  </button>
+                )}
+                {beat && id && (
+                  <button type="button" onClick={() => setPlaying({ id, title: lead.title })} aria-label={t.playTitle(lead.title)} className={`${secondary} flex items-center gap-1`}>
+                    <Play size={11} aria-hidden /> YouTube
+                  </button>
+                )}
+                {lead.url && (
+                  <button type="button" onClick={() => void link.copy()} aria-label={t.copyLink} className={`${secondary} flex items-center gap-1`}>
+                    {link.state === "copied" ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
+                    {link.state === "copied" ? t.copied : link.state === "manual" ? t.copyManual : t.copyLink}
+                  </button>
+                )}
+                {lead.url && <ConvertButton url={lead.url} />}
+                {lead.url && <LikeChip id={id ?? lead.url} title={lead.title} />}
+                <button type="button" onClick={() => void api.revealInFileManager(lead.path)} className={`${secondary} flex items-center gap-1`}>
+                  <FolderOpen size={11} aria-hidden /> {t.showFile}
                 </button>
-              </>
-            )}
-            {!beat && !file && linkable.length > 0 && (
-              <select
-                value=""
-                onChange={(e) => e.target.value && setLeadBeat(lead.hash, e.target.value)}
-                aria-label={t.linkBeatLabel(lead.title)}
-                className="max-w-[16rem] rounded border border-rule bg-chassis px-1 py-0.5 text-body"
-              >
-                <option value="">{t.linkBeat}</option>
-                {linkable.map((b) => (
-                  <option key={b.path} value={b.path}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-          <div className="truncate text-[11px] text-engrave">{facts.join(" · ")}</div>
-          {lead.traits.length > 0 && <div className="truncate text-[11px] text-body">{lead.traits.join(" · ")}</div>}
-          {lead.summary && <p className="mt-1 line-clamp-2 text-xs text-body">{lead.summary}</p>}
-          {lead.url ? (
-            <input
-              ref={link.field}
-              readOnly
-              value={lead.url}
-              onFocus={(e) => e.currentTarget.select()}
-              aria-label={t.link}
-              className="mt-1 w-full bg-transparent font-mono text-[11px] text-engrave focus:text-cream focus:outline-none"
-            />
-          ) : (
-            <p className="mt-1 text-[11px] text-engrave">{t.noLink}</p>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {beat && (
-          <button
-            type="button"
-            onClick={() => onPlayBeat(beat)}
-            aria-label={localPlaying ? t.pauseBeat(beat.name) : t.playBeat(beat.name)}
-            title={beat.name}
-            className="shrink-0 rounded-full border border-rule-strong p-1.5 text-cream hover:border-hot"
-          >
-            {localPlaying ? <Pause size={12} /> : <Play size={12} />}
-          </button>
-        )}
-        {file?.place === "downloads" && (
-          <button
-            type="button"
-            disabled={moving}
-            onClick={() => {
-              setMoving(true);
-              void moveProdToBeats(file.path).finally(() => setMoving(false));
-            }}
-            title={t.moveTitle(file.name)}
-            className={`${secondary} flex items-center gap-1 disabled:opacity-40`}
-          >
-            <FolderOpen size={11} aria-hidden /> {t.moveToBeats}
-          </button>
-        )}
-        {id && (
-          <button type="button" onClick={() => setPlaying({ id, title: lead.title })} aria-label={t.playTitle(lead.title)} className={`${secondary} flex items-center gap-1`}>
-            <Play size={11} aria-hidden /> {t.play}
-          </button>
-        )}
-        {lead.url && (
-          <button type="button" onClick={() => void api.openExternal(lead.url)} aria-label={t.openTitle(lead.title)} className={`${secondary} flex items-center gap-1`}>
-            <ExternalLink size={11} aria-hidden /> {t.open}
-          </button>
-        )}
-        {lead.url && (
-          <button type="button" onClick={() => void link.copy()} aria-label={t.copyLink} className={`${primary} flex items-center gap-1`}>
-            {link.state === "copied" ? <Check size={11} aria-hidden /> : <Copy size={11} aria-hidden />}
-            {link.state === "copied" ? t.copied : link.state === "manual" ? t.copyManual : t.copyLink}
-          </button>
-        )}
-        {lead.url && <ConvertButton url={lead.url} />}
-        {lead.url && <LikeChip id={id ?? lead.url} title={lead.title} />}
-        <button type="button" onClick={() => onSelect()} aria-label={t.openNotes(lead.title)} aria-pressed={selected} className={`${secondary} flex items-center gap-1`}>
-          <NotebookPen size={11} aria-hidden /> {t.notes}
-        </button>
-        <button type="button" onClick={() => void api.revealInFileManager(lead.path)} className={`${secondary} flex items-center gap-1`}>
-          <FolderOpen size={11} aria-hidden /> {t.showFile}
-        </button>
-        <ConfirmButton label={t.remove} confirmLabel={t.confirmRemove} onConfirm={() => void deleteLead(lead.path)} className="ml-auto text-xs text-engrave hover:text-missing" />
-      </div>
-    </li>
+                <ConfirmButton label={t.remove} confirmLabel={t.confirmRemove} onConfirm={() => void deleteLead(lead.path)} className={`${quiet} ml-auto text-[13px]`} />
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </Fragment>
   );
 }

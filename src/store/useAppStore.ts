@@ -82,6 +82,8 @@ export type View =
   | "duplicates"
   // Folders whose song is gone (LeftoversView).
   | "leftovers"
+  // Songs that won't open cleanly on this computer (Cleanup's first tab).
+  | "issues"
   | "albums"
   | "people"
   | "launch"

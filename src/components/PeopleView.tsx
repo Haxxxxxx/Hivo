@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, Plus, Send, Sparkles, Trash2, Users } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import { formatRelative } from "../lib/format";
 import { songsOf, suggestedPeople } from "../lib/people";
@@ -8,8 +8,7 @@ import type { Person, ProjectInfo } from "../types";
 import { useVisibleSongs } from "./LibraryView";
 import { OUTCOMES, roleLabel } from "./SongPeople";
 import { Profiles } from "./ProfileLookup";
-import { ConfirmButton, StatusDot, TagEditor, btn, btnPrimary, input, sectionLabel, btnSm } from "./ui";
-import { Avatar } from "../ui";
+import { ConfirmButton, PageHeader, StatusDot, TagEditor, btn, btnDanger, btnPrimary, btnSm, input } from "../ui";
 import { dict, plural, tr } from "../i18n";
 
 const T = dict(
@@ -19,28 +18,40 @@ const T = dict(
     namePlaceholder: "Name or artist name",
     add: "Add",
     cancel: "Cancel",
-    foundInSessions: "Found in your session track names — add who's a real person",
+    appears: (name: string, n: number) => `${name} appears in the track names of ${n} song${plural(n, "", "s")}`,
+    appearsHint: "Add them if they are a real person. Other spellings can be added as aliases on their page.",
+    addName: (name: string) => `Add ${name}`,
+    moreNames: (n: number) => `${n} more name${plural(n, "", "s")} found in track names`,
+    lessNames: "Show fewer",
+    noPeople: "No people yet",
+    noPeopleHint: "Add the people you work with to credit them on songs and log what you send them.",
+    colPerson: "Person",
+    colSongs: "Songs",
+    colSends: "Sends",
+    also: (names: string) => `Also ${names}`,
     songs: (n: number) => `${n} song${plural(n, "", "s")}`,
-    spellingsHint: "Same person under several spellings (NV, Novah…)? Add one, then add the others as aliases on their page.",
-    noPeople: "No people yet.",
-    aka: (names: string) => `aka ${names}`,
-    sent: (n: number, won: number) => `${n} sent${won ? ` · ${won} won` : ""}`,
-    allPeople: "All people",
+    sent: (n: number, won: number) => `${n} sent${won ? `, ${won} placed` : ""}`,
+    openPerson: (name: string) => `Open ${name}`,
+    breadcrumb: "Breadcrumb",
+    personName: "Name",
     alsoAppearsAs: "Also appears as",
-    aliasHint: "Spellings used in track names (NV, Novah…). Case doesn't matter.",
+    aliasHint: "Spellings used in track names. Case doesn't matter.",
     contact: "Contact",
     contactPlaceholder: "Email, @handle, phone…",
     notes: "Notes",
     notesPlaceholder: "What they like, deals, availability…",
-    songsCount: (n: number) => `Songs · ${n}`,
-    notOnAny:
-      "Not on any song yet. Credit them from a song's panel, or add the spelling used in your track names as an alias.",
-    inTrackNames: "in track names",
-    sentToThem: (n: number) => `Sent to them · ${n}`,
-    logHint: 'Log a send from any song\'s panel ("Sent to").',
-    removePerson: "Remove person",
-    confirmRemove: "Also removes their credits and send log. Click again",
-    personName: "Name",
+    songsTitle: "Songs",
+    notOnAny: "Not on any song yet. Credit them on a song's page, or add the spelling used in your track names above.",
+    colSong: "Song",
+    colRole: "Role",
+    colStage: "Stage",
+    colSaved: "Saved",
+    inTrackNames: "In track names",
+    sentTitle: "Sent to them",
+    logHint: "Log a send from any song's page, under Credits and sends.",
+    removePerson: "Remove this person",
+    confirmRemove: "Remove them?",
+    removeWhat: "Their credits and their send log go with them. Asks you to confirm.",
   },
   {
     people: "Personnes",
@@ -48,31 +59,51 @@ const T = dict(
     namePlaceholder: "Nom ou nom d'artiste",
     add: "Ajouter",
     cancel: "Annuler",
-    foundInSessions: "Trouvés dans les noms de pistes de tes sessions — ajoute ceux qui sont de vraies personnes",
+    appears: (name: string, n: number) => `${name} apparaît dans les noms de pistes de ${n} son${plural(n, "", "s")}`,
+    appearsHint: "Ajoute-la si c'est une vraie personne. Les autres orthographes s'ajoutent en alias sur sa page.",
+    addName: (name: string) => `Ajouter ${name}`,
+    moreNames: (n: number) => `${n} autre${plural(n, "", "s")} nom${plural(n, "", "s")} trouvé${plural(n, "", "s")} dans les noms de pistes`,
+    lessNames: "Afficher moins",
+    noPeople: "Personne pour l'instant",
+    noPeopleHint: "Ajoute les personnes avec qui tu bosses pour les créditer sur les sons et noter ce que tu leur envoies.",
+    colPerson: "Personne",
+    colSongs: "Sons",
+    colSends: "Envois",
+    also: (names: string) => `Aussi ${names}`,
     songs: (n: number) => `${n} son${plural(n, "", "s")}`,
-    spellingsHint:
-      "La même personne sous plusieurs orthographes (NV, Novah…) ? Ajoutes-en une, puis ajoute les autres comme alias sur sa page.",
-    noPeople: "Personne pour l'instant.",
-    aka: (names: string) => `alias ${names}`,
-    sent: (n: number, won: number) => `${n} envoi${plural(n, "", "s")}${won ? ` · ${won} gagné${plural(won, "", "s")}` : ""}`,
-    allPeople: "Toutes les personnes",
+    sent: (n: number, won: number) => `${n} envoi${plural(n, "", "s")}${won ? `, ${won} placé${plural(won, "", "s")}` : ""}`,
+    openPerson: (name: string) => `Ouvrir ${name}`,
+    breadcrumb: "Fil d'Ariane",
+    personName: "Nom",
     alsoAppearsAs: "Apparaît aussi comme",
-    aliasHint: "Orthographes utilisées dans les noms de pistes (NV, Novah…). Majuscules ou pas, peu importe.",
+    aliasHint: "Orthographes utilisées dans les noms de pistes. Majuscules ou pas, peu importe.",
     contact: "Contact",
     contactPlaceholder: "E-mail, @pseudo, téléphone…",
     notes: "Notes",
     notesPlaceholder: "Ce qu'il ou elle aime, deals, dispos…",
-    songsCount: (n: number) => `Sons · ${n}`,
-    notOnAny:
-      "Sur aucun son pour l'instant. Crédite cette personne depuis le panneau d'un son, ou ajoute en alias l'orthographe utilisée dans tes noms de pistes.",
-    inTrackNames: "dans les noms de pistes",
-    sentToThem: (n: number) => `Envoyé à cette personne · ${n}`,
-    logHint: "Note un envoi depuis le panneau de n'importe quel son (« Envoyé à »).",
-    removePerson: "Supprimer la personne",
-    confirmRemove: "Supprime aussi ses crédits et son historique d'envois. Clique encore",
-    personName: "Nom",
+    songsTitle: "Sons",
+    notOnAny: "Sur aucun son pour l'instant. Crédite cette personne sur la page d'un son, ou ajoute au-dessus l'orthographe utilisée dans tes noms de pistes.",
+    colSong: "Son",
+    colRole: "Rôle",
+    colStage: "Étape",
+    colSaved: "Enregistré",
+    inTrackNames: "Dans les noms de pistes",
+    sentTitle: "Envoyé à cette personne",
+    logHint: "Note un envoi depuis la page de n'importe quel son, dans Crédits et envois.",
+    removePerson: "Supprimer cette personne",
+    confirmRemove: "La supprimer ?",
+    removeWhat: "Ses crédits et son historique d'envois partent avec elle. Te demande de confirmer.",
   },
 );
+
+const CARD = "rounded border border-rule bg-panel shadow-plate";
+const H2 = "flex items-baseline gap-2.5 font-display text-[22px] font-semibold uppercase leading-[26px] tracking-[0.01em] text-cream";
+const COUNT = "font-mono text-xs font-normal tracking-normal text-engrave";
+const TH = "border-b border-rule-strong px-2.5 py-2.5 text-left font-mono text-[10.5px] font-normal uppercase tracking-[0.14em] text-engrave";
+const TD = "border-b border-rule px-2.5 py-2.5 align-middle";
+const LABEL = "text-[13px] font-semibold text-cream";
+/** Names found in track names shown before "N more". */
+const NAMES_SHOWN = 1;
 
 export function PeopleView() {
   const openPersonId = useAppStore((s) => s.openPersonId);
@@ -99,6 +130,7 @@ function PeopleList() {
   const createPerson = useAppStore((s) => s.createPerson);
   const openPerson = useAppStore((s) => s.openPerson);
   const [draft, setDraft] = useState<string | null>(null);
+  const [allNames, setAllNames] = useState(false);
   const allPitches = usePitchesOf(null);
 
   const suggestions = useMemo(() => suggestedPeople(songs, workspace.people).slice(0, 12), [songs, workspace.people]);
@@ -114,97 +146,102 @@ function PeopleList() {
     [workspace, songs, allPitches],
   );
   const t = tr(T);
+  const shown = allNames ? suggestions : suggestions.slice(0, NAMES_SHOWN);
 
   return (
-    <div className="min-w-0 flex-1 overflow-auto px-8 py-8">
-      <div className="mx-auto max-w-4xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-3xl uppercase leading-none tracking-tight text-cream">{t.people}</h1>
-          </div>
-          {draft === null && (
-            <button onClick={() => setDraft("")} className={btnPrimary}>
-              <Plus size={14} /> {t.addPerson}
-            </button>
+    <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pb-8 pl-6 pr-12 pt-8">
+      <PageHeader
+        title={t.people}
+        actions={
+          <button onClick={() => setDraft("")} disabled={draft !== null} className={btnPrimary}>
+            <Plus size={15} aria-hidden /> {t.addPerson}
+          </button>
+        }
+      />
+
+      {draft !== null && (
+        <form
+          className="flex max-w-[720px] shrink-0 flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!draft.trim()) return;
+            openPerson(createPerson(draft));
+            setDraft(null);
+          }}
+        >
+          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.namePlaceholder} aria-label={t.personName} className={`${input} h-10 min-w-[200px] flex-1 !py-0`} />
+          <button type="submit" className={btn}>
+            {t.add}
+          </button>
+          <button type="button" onClick={() => setDraft(null)} className={btn}>
+            {t.cancel}
+          </button>
+        </form>
+      )}
+
+      {suggestions.length > 0 && (
+        <ul className={`${CARD} max-w-[720px] shrink-0`}>
+          {shown.map((sug) => (
+            <li key={sug.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule px-4 py-3 last:border-b-0">
+              <div className="min-w-[220px] flex-1">
+                <div className="font-semibold text-cream">{t.appears(sug.name, sug.songs)}</div>
+                <div className="text-[13px] leading-[18px] text-engrave">{t.appearsHint}</div>
+              </div>
+              <button onClick={() => createPerson(sug.name)} className={btnSm}>
+                <Plus size={15} aria-hidden /> {t.addName(sug.name)}
+              </button>
+            </li>
+          ))}
+          {suggestions.length > NAMES_SHOWN && (
+            <li className="px-4 py-2">
+              <button onClick={() => setAllNames(!allNames)} aria-expanded={allNames} className="rounded text-[13px] text-body underline underline-offset-2 hover:text-cream focus-visible:outline-2 focus-visible:outline-cream">
+                {allNames ? t.lessNames : t.moreNames(suggestions.length - NAMES_SHOWN)}
+              </button>
+            </li>
           )}
+        </ul>
+      )}
+
+      {rows.length === 0 ? (
+        <div className={`${CARD} flex max-w-[560px] shrink-0 flex-col gap-2 p-7`}>
+          <h2 className={H2}>{t.noPeople}</h2>
+          <p className="text-sm text-body">{t.noPeopleHint}</p>
         </div>
-
-        {draft !== null && (
-          <form
-            className="mt-5 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!draft.trim()) return;
-              openPerson(createPerson(draft));
-              setDraft(null);
-            }}
-          >
-            <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t.namePlaceholder} className={input} />
-            <button type="submit" className={btnPrimary}>
-              {t.add}
-            </button>
-            <button type="button" onClick={() => setDraft(null)} className={btn}>
-              {t.cancel}
-            </button>
-          </form>
-        )}
-
-        {suggestions.length > 0 && (
-          <div className="mt-6 rounded-lg border border-rule bg-panel p-4">
-            <div className="flex items-center gap-1.5 text-xs text-body">
-              <Sparkles size={13} className="text-orange-300" /> {t.foundInSessions}
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {suggestions.map((s) => (
-                <button
-                  key={s.name}
-                  onClick={() => createPerson(s.name)}
-                  className="rounded-full border border-dashed border-rule-strong px-2.5 py-1 text-xs text-body hover:border-orange-400/50 hover:text-cream"
-                >
-                  + {s.name} <span className="text-engrave">· {t.songs(s.songs)}</span>
-                </button>
-              ))}
-            </div>
-            <div className="mt-2 text-[11px] text-engrave">
-              {t.spellingsHint}
-            </div>
-          </div>
-        )}
-
-        {rows.length === 0 ? (
-          <div className="mt-16 flex flex-col items-center gap-2 text-center text-engrave">
-            <Users size={32} />
-            <div className="text-sm">{t.noPeople}</div>
-          </div>
-        ) : (
-          <div className="mt-6 overflow-hidden rounded-lg border border-rule">
+      ) : (
+        <table className="w-full max-w-[720px] shrink-0 table-fixed border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              <th scope="col" className={`${TH} w-[52%]`}>
+                {t.colPerson}
+              </th>
+              <th scope="col" className={`${TH} w-[22%]`}>
+                {t.colSongs}
+              </th>
+              <th scope="col" className={TH}>
+                {t.colSends}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
             {rows.map(({ person, songs: n, pitches }) => {
               const wins = pitches.filter((x) => x.pitch.outcome === "placed" || x.pitch.outcome === "sold").length;
+              const sub = [person.aliases.length ? t.also(person.aliases.join(", ")) : "", person.contact].filter(Boolean).join(", ");
               return (
-                <button
-                  key={person.id}
-                  onClick={() => openPerson(person.id)}
-                  className="flex w-full items-center gap-4 border-b border-rule px-4 py-3 text-left last:border-0 hover:bg-panel"
-                >
-                  <Avatar name={person.name} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-medium text-cream">{person.name}</div>
-                    <div className="truncate text-[11px] text-engrave">
-                      {[person.aliases.length ? t.aka(person.aliases.join(", ")) : "", person.contact].filter(Boolean).join(" · ") || "—"}
-                    </div>
-                  </div>
-                  <div className="w-20 text-right text-xs text-body">
-                    {t.songs(n)}
-                  </div>
-                  <div className="w-28 text-right text-xs text-body">
-                    {pitches.length ? t.sent(pitches.length, wins) : "—"}
-                  </div>
-                </button>
+                <tr key={person.id} onClick={() => openPerson(person.id)} className="cursor-pointer hover:bg-row-hover">
+                  <th scope="row" className={`${TD} text-left font-normal`}>
+                    <button onClick={() => openPerson(person.id)} aria-label={t.openPerson(person.name)} className="block max-w-full truncate rounded text-left font-semibold text-cream hover:underline focus-visible:outline-2 focus-visible:outline-cream">
+                      {person.name}
+                    </button>
+                    {sub && <div className="truncate text-[13px] leading-[18px] text-engrave">{sub}</div>}
+                  </th>
+                  <td className={`${TD} text-[13px] text-body`}>{t.songs(n)}</td>
+                  <td className={`${TD} text-[13px] text-body`}>{pitches.length ? t.sent(pitches.length, wins) : ""}</td>
+                </tr>
               );
             })}
-          </div>
-        )}
-      </div>
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
@@ -221,113 +258,123 @@ function PersonDetail({ person }: { person: Person }) {
   const t = tr(T);
 
   return (
-    <div className="min-w-0 flex-1 overflow-auto px-8 py-6">
-      <div className="mx-auto max-w-3xl">
-        <button onClick={() => openPerson(null)} className="flex items-center gap-1 text-xs text-engrave hover:text-cream">
-          <ArrowLeft size={13} /> {t.allPeople}
+    <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto pb-8 pl-6 pr-12 pt-8">
+      <nav aria-label={t.breadcrumb} className="flex shrink-0 items-center gap-2 text-[13px] text-engrave">
+        <button onClick={() => openPerson(null)} className="rounded text-body hover:text-cream hover:underline focus-visible:outline-2 focus-visible:outline-cream">
+          {t.people}
         </button>
+        <ChevronRight size={12} aria-hidden />
+        <span className="truncate">{person.name}</span>
+      </nav>
 
-        <div className="mt-4 flex items-center gap-4">
-          {person.spotify?.imageUrl ? (
-            <img src={person.spotify.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
-          ) : (
-            <Avatar name={person.name} size={56} />
-          )}
-          <input
-            value={person.name}
-            onChange={(e) => updatePerson(person.id, { name: e.target.value })}
-            aria-label={t.personName}
-            className="min-w-0 flex-1 rounded border border-transparent bg-transparent text-2xl font-semibold text-cream focus:border-cream focus:outline-none"
-          />
-        </div>
+      <header className="flex shrink-0 items-center gap-4">
+        {person.spotify?.imageUrl && <img src={person.spotify.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-[3px] object-cover" />}
+        <h1 className="min-w-0 break-words font-display text-[52px] font-semibold uppercase leading-[54px] tracking-[0.01em] text-cream">{person.name}</h1>
+      </header>
 
-        <div className="mt-6 grid grid-cols-2 gap-4">
-          <div>
-            <div className={`${sectionLabel} mb-2`}>{t.alsoAppearsAs}</div>
-            <TagEditor tags={person.aliases} suggestions={[]} onChange={(aliases) => updatePerson(person.id, { aliases })} />
-            <div className="mt-1 text-[11px] text-engrave">{t.aliasHint}</div>
-          </div>
-          <div>
-            <div className={`${sectionLabel} mb-2`}>{t.contact}</div>
-            <input
-              value={person.contact}
-              onChange={(e) => updatePerson(person.id, { contact: e.target.value })}
-              placeholder={t.contactPlaceholder}
-              className={`${input} py-1.5 text-xs`}
-            />
-          </div>
-        </div>
-
-        <Profiles person={person} />
-
-        <div className={`${sectionLabel} mt-6 mb-2`}>{t.notes}</div>
-        <textarea
-          value={person.notes}
-          onChange={(e) => updatePerson(person.id, { notes: e.target.value })}
-          placeholder={t.notesPlaceholder}
-          rows={3}
-          className={`${input} resize-y text-xs`}
-        />
-
-        <div className={`${sectionLabel} mt-8 mb-2`}>{t.songsCount(theirSongs.length)}</div>
-        <div className="overflow-hidden rounded-lg border border-rule">
-          {theirSongs.length === 0 && (
-            <div className="px-4 py-6 text-center text-xs text-engrave">
-              {t.notOnAny}
+      <div className="grid shrink-0 grid-cols-[minmax(280px,320px)_minmax(0,1fr)] items-start gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
+          <div className={`${CARD} flex flex-col gap-4 p-5`}>
+            <label className="flex flex-col gap-1.5">
+              <span className={LABEL}>{t.personName}</span>
+              <input value={person.name} onChange={(e) => updatePerson(person.id, { name: e.target.value })} className={`${input} h-10 !py-0`} />
+            </label>
+            <div className="flex flex-col gap-1.5">
+              <span className={LABEL}>{t.alsoAppearsAs}</span>
+              <TagEditor tags={person.aliases} suggestions={[]} onChange={(aliases) => updatePerson(person.id, { aliases })} />
+              <span className="text-[13px] leading-[18px] text-engrave">{t.aliasHint}</span>
             </div>
-          )}
-          {theirSongs.map(({ song, credit, detected }) => {
-            const s = statusInfo(workspace.songs[song.path]?.status);
-            return (
-              <button
-                key={song.path}
-                onClick={() => openDetail(song.path)}
-                className="flex w-full items-center gap-3 border-b border-rule px-4 py-2 text-left text-sm last:border-0 hover:bg-panel"
-              >
-                <span className="min-w-0 flex-1 truncate text-cream">{song.name}</span>
-                <span className="text-xs text-engrave">
-                  {credit ? `${roleLabel(credit.role)}${credit.split != null ? ` · ${credit.split}%` : ""}` : detected ? t.inTrackNames : ""}
-                </span>
-                <span className="flex w-28 items-center gap-1.5 text-xs text-body">
-                  <StatusDot color={s.color} size={6} /> {s.label}
-                </span>
-                <span className="w-24 text-right text-xs text-engrave">{formatRelative(lastSaveMs(song))}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className={`${sectionLabel} mt-8 mb-2`}>{t.sentToThem(pitches.length)}</div>
-        {pitches.length === 0 ? (
-          <div className="text-xs text-engrave">{t.logHint}</div>
-        ) : (
-          <div className="flex flex-col gap-1">
-            {pitches.map(({ song, path, pitch }) => {
-              const o = OUTCOMES.find((x) => x.id === pitch.outcome);
-              return (
-                <button key={pitch.id} onClick={() => openDetail(path)} className="flex items-center gap-3 rounded px-2 py-1.5 text-left text-xs hover:bg-panel">
-                  <Send size={11} className="text-engrave" />
-                  <span className="w-24 text-body">{pitch.date}</span>
-                  <span className="min-w-0 flex-1 truncate text-cream">{song?.name ?? path.split(/[/\\]/).pop()}</span>
-                  <span className={`w-20 text-right ${o?.tone ?? ""}`}>{o?.label}</span>
-                </button>
-              );
-            })}
+            <label className="flex flex-col gap-1.5">
+              <span className={LABEL}>{t.contact}</span>
+              <input value={person.contact} onChange={(e) => updatePerson(person.id, { contact: e.target.value })} placeholder={t.contactPlaceholder} className={`${input} h-10 !py-0`} />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className={LABEL}>{t.notes}</span>
+              <textarea value={person.notes} onChange={(e) => updatePerson(person.id, { notes: e.target.value })} placeholder={t.notesPlaceholder} rows={3} className={`${input} resize-y`} />
+            </label>
           </div>
-        )}
-
-        <div className="mt-10 border-t border-rule pt-4">
-          <ConfirmButton
-            label={
-              <>
-                <Trash2 size={13} /> {t.removePerson}
-              </>
-            }
-            confirmLabel={t.confirmRemove}
-            onConfirm={() => deletePerson(person.id)}
-            className={`${btnSm}`}
-          />
+          <Profiles person={person} />
         </div>
+
+        <div className="flex min-w-0 flex-col gap-6">
+          <section className="flex flex-col gap-2">
+            <h2 className={H2}>
+              {t.songsTitle} <span className={COUNT}>{theirSongs.length}</span>
+            </h2>
+            {theirSongs.length === 0 ? (
+              <p className={`${CARD} px-5 py-4 text-sm text-body`}>{t.notOnAny}</p>
+            ) : (
+              <table className="w-full table-fixed border-separate border-spacing-0 text-sm">
+                <thead>
+                  <tr>
+                    <th scope="col" className={`${TH} w-[34%]`}>
+                      {t.colSong}
+                    </th>
+                    <th scope="col" className={`${TH} w-[24%]`}>
+                      {t.colRole}
+                    </th>
+                    <th scope="col" className={`${TH} w-[22%]`}>
+                      {t.colStage}
+                    </th>
+                    <th scope="col" className={TH}>
+                      {t.colSaved}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {theirSongs.map(({ song, credit, detected }) => {
+                    const stage = statusInfo(workspace.songs[song.path]?.status);
+                    return (
+                      <tr key={song.path} onClick={() => openDetail(song.path)} className="cursor-pointer hover:bg-row-hover">
+                        <th scope="row" className={`${TD} text-left`}>
+                          <button onClick={() => openDetail(song.path)} className="block max-w-full truncate rounded text-left font-semibold text-cream hover:underline focus-visible:outline-2 focus-visible:outline-cream">
+                            {song.name}
+                          </button>
+                        </th>
+                        <td className={`${TD} truncate text-[13px] text-body`}>{credit ? `${roleLabel(credit.role)}${credit.split != null ? `, ${credit.split}%` : ""}` : detected ? t.inTrackNames : ""}</td>
+                        <td className={TD}>
+                          <span className="flex items-center gap-2 text-[13px] text-body">
+                            <StatusDot color={stage.color} size={7} glow={false} /> {stage.label}
+                          </span>
+                        </td>
+                        <td className={`${TD} text-[13px] text-engrave`}>{formatRelative(lastSaveMs(song))}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h2 className={H2}>
+              {t.sentTitle} <span className={COUNT}>{pitches.length}</span>
+            </h2>
+            {pitches.length === 0 ? (
+              <p className={`${CARD} px-5 py-4 text-sm text-body`}>{t.logHint}</p>
+            ) : (
+              <ul className={CARD}>
+                {pitches.map(({ song, path, pitch }) => {
+                  const o = OUTCOMES.find((x) => x.id === pitch.outcome);
+                  return (
+                    <li key={pitch.id} className="border-b border-rule last:border-b-0">
+                      <button onClick={() => openDetail(path)} className="flex w-full items-center gap-4 px-4 py-2.5 text-left text-[13px] hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-cream">
+                        <span className="w-24 shrink-0 font-mono text-xs text-engrave">{pitch.date}</span>
+                        <span className="min-w-0 flex-1 truncate font-semibold text-cream">{song?.name ?? path.split(/[/\\]/).pop()}</span>
+                        <span className={`shrink-0 ${o?.tone ?? "text-body"}`}>{o?.label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-4 border-t border-rule pt-4">
+        <ConfirmButton label={t.removePerson} confirmLabel={t.confirmRemove} onConfirm={() => deletePerson(person.id)} className={btnDanger} />
+        <p className="min-w-[240px] flex-1 text-[13px] leading-[18px] text-engrave">{t.removeWhat}</p>
       </div>
     </div>
   );

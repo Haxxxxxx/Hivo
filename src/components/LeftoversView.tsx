@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, FolderOpen, RefreshCw } from "lucide-react";
+import { FolderOpen, RefreshCw } from "lucide-react";
 import { useAppStore } from "../store/useAppStore";
 import * as api from "../lib/tauri";
 import { errorText } from "../lib/errors";
-import { ConfirmButton, btnSm, btnDangerSm } from "./ui";
+import { ConfirmButton, btnDangerSm, btnSm } from "../ui";
+import { CLEANUP_CARD, CleanupEmpty } from "./cleanup/shared";
 import { dict, plural, tr } from "../i18n";
 
 // Folders whose song is gone. Deleting a song leaves its folder standing
@@ -16,116 +16,96 @@ import { dict, plural, tr } from "../i18n";
 
 const T = dict(
   {
-    title: "Leftovers",
-    hint: "Folders whose song is gone, still holding what was in them — recordings, mixdowns. Hivo never deletes these with the song; it is your call, and they go to the Trash, not away.",
-    none: "Nothing left over. Every folder in your linked folders still has its song.",
-    back: "Back to the library",
+    hint: "Folders whose song is gone, still holding recordings or mixdowns. Hivo never deletes these with the song. It is your call, and they go to the Trash.",
+    noneTitle: "Nothing left over",
+    none: "Every folder in your linked folders still has its song.",
     refresh: "Look again",
-    count: (n: number) => `${n} folder${plural(n, "", "s")}`,
     files: (n: number) => `${n} file${plural(n, "", "s")}`,
-    remove: "Delete folder",
-    confirm: "Move it to the Trash",
-    reveal: "Show in folder",
+    remove: "Move to Trash",
+    confirm: "Sure? Move it to the Trash",
+    reveal: "Show files",
   },
   {
-    title: "Restes",
-    hint: "Des dossiers dont le son a disparu, qui gardent encore ce qu'il y avait dedans — enregistrements, mixdowns. Hivo ne les supprime jamais avec le son : c'est toi qui décides, et ils vont à la corbeille, pas dans le vide.",
-    none: "Rien qui traîne. Chaque dossier de tes dossiers liés a encore son son.",
-    back: "Retour à la bibliothèque",
+    hint: "Des dossiers dont le son a disparu, qui gardent encore des enregistrements ou des mixdowns. Hivo ne les supprime jamais avec le son. C'est toi qui décides, et ils vont à la corbeille.",
+    noneTitle: "Rien qui traîne",
+    none: "Chaque dossier de tes dossiers liés a encore son son.",
     refresh: "Regarder à nouveau",
-    count: (n: number) => `${n} dossier${plural(n, "", "s")}`,
     files: (n: number) => `${n} fichier${plural(n, "", "s")}`,
-    remove: "Supprimer le dossier",
-    confirm: "Mettre \u00e0 la corbeille",
-    reveal: "Afficher dans le dossier",
+    remove: "Mettre à la corbeille",
+    confirm: "Sûr ? Mettre à la corbeille",
+    reveal: "Voir les fichiers",
   },
 );
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
-export function LeftoversView() {
-  const setView = useAppStore((s) => s.setView);
-  const listOrphanFolders = useAppStore((s) => s.listOrphanFolders);
+/** The Leftovers tab of Cleanup. The list is read by the page (it shows the
+ * count on the tab); this shows it and moves a folder to the Trash. */
+export function LeftoversPanel({
+  rows,
+  setRows,
+  error,
+  setError,
+  busy,
+  reload,
+}: {
+  rows: api.KeptFolder[];
+  setRows: (update: (rows: api.KeptFolder[]) => api.KeptFolder[]) => void;
+  error: string | null;
+  setError: (error: string | null) => void;
+  busy: boolean;
+  reload: () => void;
+}) {
   const deleteSongFolders = useAppStore((s) => s.deleteSongFolders);
-  const [rows, setRows] = useState<api.KeptFolder[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const t = tr(T);
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    try {
-      setRows(await listOrphanFolders());
-      setError(null);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  }, [listOrphanFolders]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   return (
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule px-6 py-3">
-        <div className="mr-auto">
-          <h1 className="font-display text-3xl uppercase leading-none tracking-tight text-cream">{t.title}</h1>
-          <p className="mt-1 max-w-2xl text-xs text-engrave">{t.hint}</p>
+    <>
+      <div className="flex items-start justify-between gap-4">
+        <p className="max-w-[640px] text-sm text-body">{t.hint}</p>
+        <button onClick={reload} disabled={busy} className={btnSm} aria-label={t.refresh} title={t.refresh}>
+          <RefreshCw size={14} aria-hidden className={busy ? "motion-safe:animate-spin" : ""} />
+        </button>
+      </div>
+      {error && (
+        <div role="alert" className="rounded border border-missing/40 bg-missing/10 px-3 py-2 text-[13px] text-red-300">
+          {error}
         </div>
-        <span className="text-xs text-engrave">{t.count(rows.length)}</span>
-        <button onClick={() => void load()} disabled={busy} className={`${btnSm}`} title={t.refresh}>
-          <RefreshCw size={13} className={busy ? "motion-safe:animate-spin" : ""} />
-        </button>
-        <button onClick={() => setView("library")} className={`${btnSm}`}>
-          <ArrowLeft size={13} /> {t.back}
-        </button>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
-        {error && <div className="mb-3 text-sm text-red-300">{error}</div>}
-        {rows.length === 0 && !busy ? (
-          <div className="text-sm text-engrave">{t.none}</div>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {rows.map((r) => (
-              <li
-                key={r.path}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-rule bg-panel px-3 py-2 text-sm"
-              >
-                <span className="min-w-0 flex-1 truncate text-cream">{folderName(r.path)}</span>
-                <span className="text-xs text-engrave">{t.files(r.files)}</span>
+      )}
+      {rows.length === 0 ? (
+        !busy && !error && <CleanupEmpty title={t.noneTitle}>{t.none}</CleanupEmpty>
+      ) : (
+        <ul className={CLEANUP_CARD}>
+          {rows.map((r) => (
+            <li key={r.path} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b border-rule px-4 py-3 last:border-b-0">
+              <div className="min-w-[200px] flex-1" title={r.path}>
+                <div className="truncate">
+                  <span className="font-semibold text-cream">{folderName(r.path)}</span> <span className="text-[13px] text-engrave">{t.files(r.files)}</span>
+                </div>
                 {/* What KIND of thing is in there, so the choice is informed. */}
-                <span className="min-w-0 flex-1 truncate text-xs text-engrave">{r.examples.join(", ")}</span>
-                <button
-                  onClick={() => void api.revealInFileManager(r.path).catch(() => {})}
-                  aria-label={t.reveal}
-                  title={t.reveal}
-                  className="shrink-0 rounded p-1 text-engrave hover:text-cream"
-                >
-                  <FolderOpen size={13} />
-                </button>
-                <ConfirmButton
-                  label={t.remove}
-                  confirmLabel={t.confirm}
-                  onConfirm={async () => {
-                    try {
-                      await deleteSongFolders([r.path]);
-                      setRows((v) => v.filter((x) => x.path !== r.path));
-                      setError(null);
-                    } catch (e) {
-                      setError(errorText(e));
-                    }
-                  }}
-                  className={`${btnDangerSm}`}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+                <div className="truncate text-[13px] leading-[18px] text-engrave">{r.examples.join(", ")}</div>
+              </div>
+              <button onClick={() => void api.revealInFileManager(r.path).catch(() => {})} className={btnSm}>
+                <FolderOpen size={14} aria-hidden /> {t.reveal}
+              </button>
+              <ConfirmButton
+                label={t.remove}
+                confirmLabel={t.confirm}
+                onConfirm={async () => {
+                  try {
+                    await deleteSongFolders([r.path]);
+                    setRows((v) => v.filter((x) => x.path !== r.path));
+                    setError(null);
+                  } catch (e) {
+                    setError(errorText(e));
+                  }
+                }}
+                className={btnDangerSm}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }

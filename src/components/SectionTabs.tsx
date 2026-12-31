@@ -8,13 +8,10 @@ import { dict, tr } from "../i18n";
 
 const T = dict(
   {
-    leftovers: "Leftovers",
-    duplicates: "Duplicates",
     crewBoard: "Songs",
     crewReleases: "Releases",
     crewMembers: "Members",
     crewSettings: "Settings",
-    cleanup: "Cleanup",
     crew: "Crew",
     activeCrew: "Active crew",
     syncProblem: "Sync problem",
@@ -22,13 +19,10 @@ const T = dict(
     notSynced: "Not synced yet",
   },
   {
-    leftovers: "Restes",
-    duplicates: "Doublons",
     crewBoard: "Sons",
     crewReleases: "Sorties",
     crewMembers: "Membres",
     crewSettings: "Réglages",
-    cleanup: "Nettoyage",
     crew: "Crew",
     activeCrew: "Crew actif",
     syncProblem: "Problème de synchro",
@@ -37,7 +31,7 @@ const T = dict(
   },
 );
 
-type TabView = "leftovers" | "duplicates" | "crewBoard" | "crewReleases" | "crewMembers" | "crewSettings";
+type TabView = "crewBoard" | "crewReleases" | "crewMembers" | "crewSettings";
 
 /** The screens of the destination you are in, as tabs above the page. A
  * destination with one screen has none. The crew's tabs also carry which
@@ -51,7 +45,7 @@ export function SectionTabs() {
   const section = sectionOf(view);
   const views = tabsFor(view, owner) as TabView[];
   if (views.length === 0 || (section === "crew" && !inCrew)) return null;
-  const label = section === "cleanup" ? t.cleanup : t.crew;
+  const label = t.crew;
   const go = (id: View) => setView(id);
 
   return (

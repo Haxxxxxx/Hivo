@@ -6,13 +6,12 @@ import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Sidebar } from "./components/Sidebar";
 import { SectionTabs } from "./components/SectionTabs";
-import { Dashboard } from "./components/Dashboard";
+import { InsightsView } from "./components/insights/InsightsView";
 import { HomeView } from "./components/home/HomeView";
 import { SongsView } from "./components/songs/SongsView";
 import { SongPage } from "./components/songs/SongPage";
 import { ToastHost } from "./components/ToastHost";
-import { DuplicatesView } from "./components/DuplicatesView";
-import { LeftoversView } from "./components/LeftoversView";
+import { CleanupView } from "./components/cleanup/CleanupView";
 import { AlbumsView } from "./components/AlbumsView";
 import { PeopleView } from "./components/PeopleView";
 import { SettingsView } from "./components/SettingsView";
@@ -428,11 +427,10 @@ export default function App() {
         <LocationNotice />
         <SectionTabs />
         {view === "dashboard" && <HomeView />}
-        {view === "insights" && <Dashboard />}
+        {view === "insights" && <InsightsView />}
         {view === "library" && <SongsView />}
         {view === "song" && <SongPage key={songPath ?? ""} />}
-        {view === "duplicates" && <DuplicatesView />}
-        {view === "leftovers" && <LeftoversView />}
+        {(view === "leftovers" || view === "issues" || view === "duplicates") && <CleanupView />}
         {view === "albums" && <AlbumsView />}
         {view === "people" && <PeopleView />}
         {view === "launch" && <LaunchKitView />}

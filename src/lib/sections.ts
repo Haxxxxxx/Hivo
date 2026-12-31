@@ -16,7 +16,7 @@ export const SECTION_VIEWS: Record<SectionId, View[]> = {
   digger: ["digger"],
   people: ["people"],
   insights: ["insights"],
-  cleanup: ["leftovers", "duplicates"],
+  cleanup: ["leftovers", "issues", "duplicates"],
   settings: ["settings"],
 };
 
@@ -29,8 +29,9 @@ export function sectionOf(view: View): SectionId {
 }
 
 /** Screens that are never a tab: a page reached from inside a destination
- * (one song), or a view picked by a switch on the page (Releases by date). */
-const DETAIL: View[] = ["song", "calendar"];
+ * (one song), or a view picked by a switch or tabs on the page itself
+ * (Releases by date, the three Cleanup tabs). */
+const DETAIL: View[] = ["song", "calendar", "leftovers", "issues", "duplicates"];
 
 /** The crew's members and settings pages are the owner's. */
 const OWNER_ONLY: View[] = ["crewMembers", "crewSettings"];

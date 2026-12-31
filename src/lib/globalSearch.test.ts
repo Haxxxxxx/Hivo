@@ -51,6 +51,7 @@ describe("the menu's destinations", () => {
     expect(sectionOf("song")).toBe("songs");
     expect(sectionOf("calendar")).toBe("releases");
     expect(sectionOf("duplicates")).toBe("cleanup");
+    expect(sectionOf("issues")).toBe("cleanup");
     expect(sectionOf("crewMembers")).toBe("crew");
     expect(sectionOf("dashboard")).toBe("home");
   });
@@ -60,7 +61,8 @@ describe("the menu's destinations", () => {
     expect(tabsFor("song", false)).toEqual([]);
     expect(tabsFor("albums", false)).toEqual([]);
     expect(tabsFor("calendar", false)).toEqual([]);
-    expect(tabsFor("leftovers", false)).toEqual(["leftovers", "duplicates"]);
+    expect(tabsFor("leftovers", false)).toEqual([]);
+    expect(tabsFor("issues", false)).toEqual([]);
     expect(tabsFor("digger", false)).toEqual([]);
   });
 

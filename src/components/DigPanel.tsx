@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { ResizeHandle, useResizablePanel } from "../ui";
+import { Checkbox, ResizeHandle, btnPrimary, useResizablePanel } from "../ui";
 import { Sparkles } from "lucide-react";
 import { digIsStale, useDigger } from "../store/useDigger";
 import { useAppStore } from "../store/useAppStore";
@@ -128,10 +128,9 @@ export function DigPanel({ yt, round }: Props) {
 
       {picked.length > 0 && (
         <div className="flex flex-col gap-2">
-          <label className="flex cursor-pointer items-start gap-2 text-xs text-body">
-            <input type="checkbox" checked={sendAudio} onChange={(e) => void updateSettings({ digSendAudio: e.target.checked })} className="mt-0.5 accent-orange-500" />
-            {t.listen}
-          </label>
+          <Checkbox checked={sendAudio} onChange={(on) => void updateSettings({ digSendAudio: on })}>
+            <span className="text-[13px] leading-[18px] text-body">{t.listen}</span>
+          </Checkbox>
           {aiStatus && !aiStatus.configured ? (
             <p className="text-[11px] leading-relaxed text-engrave">
               {t.needAi}{" "}
@@ -144,13 +143,13 @@ export function DigPanel({ yt, round }: Props) {
             <button
               onClick={() => void d.runDig(currentLang(), !!yt?.configured)}
               disabled={d.digging}
-              className="flex items-center justify-center gap-2 rounded bg-hot px-4 py-2 font-display text-[15px] font-bold uppercase tracking-[0.06em] text-chassis hover:bg-hot-hover disabled:opacity-50"
+              className={`${btnPrimary} w-full`}
             >
               <Sparkles size={15} aria-hidden /> {d.digging ? t.digging : t.dig}
             </button>
           )}
           <p className="text-[11px] leading-relaxed text-engrave">{t.disclosure(sendAudio)}</p>
-          {d.digError && <div role="alert" className="rounded-md border border-missing/30 bg-missing/10 px-3 py-2 text-xs text-cream">{d.digError}</div>}
+          {d.digError && <div role="alert" className="rounded border border-missing/40 bg-missing/10 px-3 py-2 text-[13px] text-cream">{d.digError}</div>}
         </div>
       )}
 
