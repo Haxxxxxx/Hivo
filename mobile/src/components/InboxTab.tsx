@@ -3,6 +3,8 @@ import { p } from "../prodStrings";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { c } from "../captureStrings";
+import { k } from "../kitStrings";
+import { kitCaptionList } from "../lib/kits";
 import { s } from "../inboxStrings";
 import { captureRows, duration, when, type CaptureRow, type CaptureStatus, type Group } from "../lib/captures";
 import { filedTitle } from "../lib/filedTo";
@@ -17,6 +19,8 @@ type Props = {
   onIdea: (id: string) => void;
   /** A take not kept yet: RecordScreen reopens it to keep or discard. */
   onDraft: (id: string) => void;
+  /** A kit sent from the computer: its screen. */
+  onKit: (id: string) => void;
   /** The tab is on screen (not under Library or a pushed screen): a memo stops playing once it isn't. */
   active: boolean;
 };
@@ -55,12 +59,14 @@ function statusLine(st: CaptureStatus, row: CaptureRow, find: Find): { text: str
 
 /** The Capture home: every capture grouped by what it needs. Record, Idea
  * and File are the dock under it (App.tsx). */
-export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onIdea, onDraft, active }, ref) {
+export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onIdea, onDraft, onKit, active }, ref) {
   // Select the stored arrays (stable) and derive here: a selector that builds
   // a new array on every read makes useSyncExternalStore loop forever.
   const ideas = useApp((st) => st.ideas);
   const outbox = useApp((st) => st.outbox);
   const sending = useApp((st) => st.sending);
+  const kits = useApp((st) => st.kits);
+  const kitProgress = useApp((st) => st.kitProgress);
   const paired = useApp((st) => st.pairing !== null);
   const error = useApp((st) => st.error);
   const extrasError = useApp((st) => st.extrasError);
@@ -152,7 +158,24 @@ export const InboxTab = forwardRef<CaptureHandle, Props>(function InboxTab({ onI
         renderSectionHeader={({ section }) => <Text style={styles.section} accessibilityRole="header">{section.title}</Text>}
         renderSectionFooter={({ section }) => (section.key === "done" && hasMemoDone ? <Text style={styles.footnote}>{s().keptDays}</Text> : null)}
         ItemSeparatorComponent={() => <View style={{ height: 6 }} />}
+        ListHeaderComponent={
+          kits.length > 0 || kitProgress ? (
+            <View>
+              <Text style={styles.section} accessibilityRole="header">{k().section}</Text>
+              {kitProgress ? <Text style={[styles.footnote, { marginTop: 0, marginBottom: 6 }]}>{k().arriving(kitProgress.total > 0 ? Math.floor((kitProgress.done / kitProgress.total) * 100) : 0)}</Text> : null}
+              <View style={{ gap: 6 }}>
+                {kits.map((kit) => (
+                  <Pressable key={kit.id} onPress={() => onKit(kit.id)} accessibilityRole="button" style={({ pressed }) => [styles.row, styles.kitRow, pressed && { backgroundColor: C.raised }]}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>{k().kitTitle(kit.title)}</Text>
+                    <Engrave style={styles.meta}>{[k().rowMeta(kit.files.length, kitCaptionList(kit.captions).length), kit.from, when(kit.receivedAt, now, lg)].filter(Boolean).join(" · ")}</Engrave>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
+          kits.length > 0 || kitProgress ? undefined :
           <View style={styles.emptyBox}>
             <Text style={styles.emptyTitle} accessibilityRole="header">{s().emptyCaptureTitle}</Text>
             <Text style={styles.empty}>{s().emptyCapture}</Text>
@@ -234,6 +257,7 @@ const styles = StyleSheet.create({
   // One card per capture.
   row: { marginHorizontal: 12, paddingHorizontal: 12, paddingVertical: 10, backgroundColor: C.panel, borderWidth: 1, borderColor: C.rule, borderRadius: RADIUS },
   rowTitle: { color: C.cream, fontSize: 16, fontWeight: "600" },
+  kitRow: { minHeight: 56, justifyContent: "center" },
   meta: { marginTop: 4 },
   sub: { flexDirection: "row", gap: 6, marginTop: 3 },
   rowStatus: { color: C.body, fontSize: 13, lineHeight: 18, flexShrink: 1 },

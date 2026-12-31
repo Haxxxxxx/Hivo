@@ -3,6 +3,7 @@
 // cache being cleared and the app being killed mid-upload.
 import { Directory, File, Paths } from "expo-file-system";
 import { displayName } from "../modules/hivo-share";
+import type { KitSink } from "./lib/kits";
 import type { OutFile } from "./lib/outbox";
 import { pickedName } from "./lib/shareMeta";
 import type { FS } from "./lib/persist";
@@ -113,6 +114,52 @@ function dataFile(name: string): File {
   const d = new Directory(Paths.document, "hivo-data");
   if (!d.exists) d.create({ intermediates: true, idempotent: true });
   return new File(d, name);
+}
+
+// ---- Kits from the computer: `<documents>/hivo-data/kits/<kit id>/<index>.mp4` ----
+// Ids are 16 hex digits and indexes small numbers, both checked in lib/kits.ts:
+// no name from the computer ever becomes part of a path.
+
+const kitsRoot = (): Directory => new Directory(Paths.document, "hivo-data", "kits");
+const kitFile = (kitId: string, index: number): File => new File(kitsRoot(), kitId, `${index}.mp4`);
+
+/** lib/kits.ts's sink, on expo-file-system. */
+export const kitSink: KitSink = {
+  async begin(kitId, index) {
+    const dir = new Directory(kitsRoot(), kitId);
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    kitFile(kitId, index).create({ overwrite: true });
+  },
+  async append(kitId, index, bytes) {
+    const handle = kitFile(kitId, index).open();
+    try {
+      handle.offset = handle.size ?? 0;
+      await handle.writeBytes(bytes);
+    } finally {
+      handle.close();
+    }
+  },
+  uri: (kitId, index) => kitFile(kitId, index).uri,
+  async remove(kitId) {
+    const dir = new Directory(kitsRoot(), kitId);
+    if (dir.exists) dir.delete();
+  },
+};
+
+/** Room for a kit, with some left over (unknown free space counts as room). */
+export const roomFor = (bytes: number): boolean => !(Paths.availableDiskSpace > 0) || bytes + 64 * 1024 * 1024 < Paths.availableDiskSpace;
+
+/** Removes kit folders no kit points to (a download cut by the app being killed). */
+export function sweepKits(keep: Set<string>): void {
+  try {
+    const root = kitsRoot();
+    if (!root.exists) return;
+    for (const entry of root.list()) {
+      if (entry instanceof Directory && !keep.has(entry.name)) entry.delete();
+    }
+  } catch (e) {
+    console.warn("Hivo: could not sweep the kits folder", e);
+  }
 }
 
 /** persist.ts's file system, on expo-file-system. */

@@ -34,6 +34,7 @@ import { RecordScreen } from "./src/screens/RecordScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { ShareScreen, type IncomingShare } from "./src/screens/ShareScreen";
 import { AddProdScreen, type SharedLink } from "./src/screens/AddProdScreen";
+import { KitScreen } from "./src/screens/KitScreen";
 import { findLink } from "./src/lib/prodLink";
 import { p } from "./src/prodStrings";
 import { addIdea, cancelConfirmation, flush, flushExtras, getState, load, pair, pendingSaves, requestSync, sync, syncOnForeground, useApp, verifyPairing } from "./src/store";
@@ -51,7 +52,9 @@ type Route =
   | { name: "record"; target: IdeaTarget | null; since: number; draftId?: string }
   | { name: "share"; share: IncomingShare; at: number; since: number }
   /** A prod from a YouTube link: shared from another app (`shared`), or opened to paste one. */
-  | { name: "prod"; shared: SharedLink | null; at: number };
+  | { name: "prod"; shared: SharedLink | null; at: number }
+  /** A kit sent from the computer (shorts to share, captions to copy). */
+  | { name: "kit"; id: string };
 
 const fromNative = (sh: Shared): IncomingShare => ({ files: sh.files, skipped: sh.skipped, text: sh.text, subject: sh.subject, picked: false, dir: sh.dir });
 
@@ -446,6 +449,8 @@ export default function App() {
             }}
           />
         );
+      case "kit":
+        return <KitScreen key={r.id} id={r.id} onBack={() => popScreen(r)} />;
       case "idea":
         return <IdeaScreen key={r.id} id={r.id} onBack={() => popScreen(r)} />;
       case "record":
@@ -499,7 +504,7 @@ export default function App() {
               <SyncHeader onPair={() => go({ name: "pair" })} />
               <View style={{ flex: 1 }}>
                 <View style={[StyleSheet.absoluteFill, nav.tab !== "capture" && styles.hidden]} pointerEvents={nav.tab === "capture" ? "auto" : "none"} importantForAccessibility={nav.tab === "capture" ? "auto" : "no-hide-descendants"}>
-                  <InboxTab ref={capture} onIdea={(id) => go({ name: "idea", id, since: Date.now() })} onDraft={(id) => go({ name: "record", target: null, since: Date.now(), draftId: id })} active={nav.tab === "capture" && !covered} />
+                  <InboxTab ref={capture} onIdea={(id) => go({ name: "idea", id, since: Date.now() })} onDraft={(id) => go({ name: "record", target: null, since: Date.now(), draftId: id })} onKit={(id) => go({ name: "kit", id })} active={nav.tab === "capture" && !covered} />
                 </View>
                 <View style={[StyleSheet.absoluteFill, nav.tab !== "library" && styles.hidden]} pointerEvents={nav.tab === "library" ? "auto" : "none"} importantForAccessibility={nav.tab === "library" ? "auto" : "no-hide-descendants"}>
                   <LibraryScreen kind={kind} onKind={setKind} onOpen={(i) => go({ name: "note", kind: i.kind, id: i.id })} onPair={() => go({ name: "pair" })} onAddLink={() => go({ name: "prod", shared: null, at: Date.now() })} />

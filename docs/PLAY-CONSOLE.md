@@ -58,6 +58,12 @@ that):
   notes, ideas, prod links (a YouTube address and a name) and shared files stay on the phone and go only to the user's
   own computer over the local Wi-Fi, end-to-end encrypted, no Hivo server.
   Nothing goes to Hivo or anyone else, so none of it is declared.
+- **Kits from the computer ("Send to phone"):** a kit's shorts and caption
+  texts come from the user's own computer over the same pairing and stay in
+  the app's storage. Share on a short opens Android's share sheet
+  (`expo-sharing`: a non-exported FileProvider and a `SEND` intent query, no
+  permission) and the user picks the app; Copy fills the clipboard. Both are
+  the user's own act, nothing Hivo collects or shares, so nothing is declared.
 - **To recheck (mini player, 2026-11-03):** a tap on "Play here" loads
   YouTube's embedded player (youtube-nocookie.com, inside hi-vo.fr/embed.html)
   in a WebView: YouTube and Vercel see the request (video id, IP address,

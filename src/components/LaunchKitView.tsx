@@ -47,6 +47,7 @@ import { canRenderInApp } from "../lib/daws";
 import { CheckLine, Checkbox, FieldRow, MixdownText, SourceBadge, StatusDot } from "../ui";
 import { errorReason, errorText } from "../lib/errors";
 import { StepAssign, useGivenTo } from "./launchkit/assign";
+import { SendToPhone } from "./launchkit/SendToPhone";
 
 // Snippet colors: the dark categorical slots, in fixed order (as elsewhere).
 const SNIPPET_COLORS = ["#ff5a1f", "#f2efe8", "#3ddc84"];
@@ -926,6 +927,7 @@ function KitPage({ launchPath }: { launchPath: string }) {
                   </button>
                 </div>
               )}
+              <SendToPhone path={project.path} meta={meta} title={byId("title").value || project.name} captions={{ announce: parts.announce ?? "", teaser: parts.teaser ?? "", releaseDay: parts.releaseDay ?? "" }} />
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-body">
                 {suggestions.length > 0 && (
                   <button onClick={() => setKitEdits(project.path, Object.fromEntries(suggestions.map((f) => [f.id, f.review!.suggestion!])))} className={btnSm}>

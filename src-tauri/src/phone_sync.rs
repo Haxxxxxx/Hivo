@@ -90,6 +90,8 @@ const REPLAY_COMPACT_EVERY: usize = 10_000;
 pub const REQUEST_EVENT: &str = "phone-sync-request";
 const FORWARDED: [&str; 2] = ["/v1/snapshot", "/v1/notes"];
 /// v1.1 (step 4): answered here from the phone inbox (crate::phone_inbox).
+/// Kits the desktop queued for the phones (phone_kits.rs): list, read, acknowledge.
+const KIT_PATHS: [&str; 3] = ["/v1/kits", "/v1/kits/chunk", "/v1/kits/ack"];
 const INBOX_PATHS: [&str; 6] = ["/v1/ideas", "/v1/prods", "/v1/upload/start", "/v1/upload/chunk", "/v1/upload/finish", "/v1/inbox"];
 pub const INBOX_EVENT: &str = "phone-inbox-changed";
 /// Progress events (upload start/chunk/finish) at most this often, per item,
@@ -768,6 +770,8 @@ pub struct Inner {
     /// Held while the store is snapshotted and written (`persist`).
     save_lock: Mutex<()>,
     pub inbox: Arc<crate::phone_inbox::Inbox>,
+    /// Kits queued for the phones ("Send to phone"), next to the inbox.
+    pub kits: Arc<crate::phone_kits::KitQueue>,
     /// The webview says so when it shows sample data: uploads are refused.
     demo: AtomicBool,
     /// Per uploading item: when its next progress event may go, and when the
@@ -808,11 +812,13 @@ impl Inner {
             eprintln!("phone sync: {}", p.message);
         }
         let inbox = Arc::new(crate::phone_inbox::Inbox::open(inbox_root(&path)));
+        let kits = Arc::new(crate::phone_kits::KitQueue::open(inbox_root(&path).join("kits"), now_ms()));
         let replay = ReplayGuard::load(replay_log(&path), now_ms());
         Arc::new(Inner {
             store_problem: Mutex::new(problem),
             save_lock: Mutex::new(()),
             inbox,
+            kits,
             demo: AtomicBool::new(false),
             path,
             store: Mutex::new(store),
@@ -1248,7 +1254,7 @@ fn handle(inner: &Arc<Inner>, host: &dyn Host, req: tiny_http::Request, slot: Ip
             let _ = req.respond(json_response(200, &json!({ "app": "hivo", "v": 1 })));
             return;
         }
-        (tiny_http::Method::Post, p) if p == "/v1/hello" || p == PAIR_PATH || FORWARDED.contains(&p) || INBOX_PATHS.contains(&p) => {
+        (tiny_http::Method::Post, p) if p == "/v1/hello" || p == PAIR_PATH || FORWARDED.contains(&p) || INBOX_PATHS.contains(&p) || KIT_PATHS.contains(&p) => {
             let device = header(&req, "X-Hivo-Device").map(str::to_string);
             let too_big = req.body_length().is_some_and(|n| n > MAX_BODY_BYTES);
             // An unknown device is refused before its body is read (for
@@ -1371,6 +1377,10 @@ pub fn handle_sealed(inner: &Arc<Inner>, host: &dyn Host, path: &str, device_id:
             inner.touch(device_id, Some(name.unwrap_or_else(|| "Phone".to_string())), version);
             Ok(json!({ "desktopName": host.desktop_name(), "hivoVersion": desktop_version, "protocol": PROTOCOL, "computerId": inner.computer_id() }))
         }
+        p if KIT_PATHS.contains(&p) => {
+            inner.touch(device_id, None, None);
+            answer_kits(inner, p, device_id, &sealed.body)
+        }
         p if INBOX_PATHS.contains(&p) => {
             inner.touch(device_id, None, None);
             let phone = device.as_ref().and_then(|d| d.name.clone()).unwrap_or_else(|| "Phone".to_string());
@@ -1449,6 +1459,22 @@ fn sealed_answer(key: &[u8; 32], device_id: &str, path: &str, bind: Option<&str>
     match seal(key, &resp_aad(device_id, path, bind), &bytes) {
         Ok(env) => Outcome::Sealed(env),
         Err(_) => Outcome::Status(500),
+    }
+}
+
+/// Kits for the phone. Sample data sends nothing ("demo").
+fn answer_kits(inner: &Inner, path: &str, device_id: &str, body: &Value) -> Reply {
+    if !body.is_object() {
+        return Err("bad request".to_string());
+    }
+    if inner.demo.load(Ordering::Relaxed) {
+        return Err("demo".to_string());
+    }
+    match path {
+        "/v1/kits" => Ok(inner.kits.list_for(device_id, now_ms())),
+        "/v1/kits/chunk" => inner.kits.chunk(device_id, body),
+        "/v1/kits/ack" => inner.kits.ack(device_id, body),
+        _ => Err("bad request".to_string()),
     }
 }
 
@@ -1908,6 +1934,7 @@ pub fn phone_sync_forget(app: AppHandle, device_id: String) -> Result<PhoneSyncS
     if forget_device(&mut store, &device_id) {
         drop(store);
         inner.persist()?;
+        inner.kits.forget_phone(&device_id);
     }
     // A QR still up for it, or a pairing waiting for "Confirm", stops working too.
     lock(&inner.pairs).remove(&device_id);
@@ -2110,6 +2137,46 @@ pub async fn phone_inbox_save_prod(app: AppHandle, id: String) -> Result<String,
     let folder = scope.beat_folders().first().cloned().ok_or_else(|| String::from(app_err("lead.noBeatFolder", "Add a beats folder in Settings first.")))?;
     let inner = state_inner(&app)?;
     tauri::async_runtime::spawn_blocking(move || inner.inbox.save_prod(&id, &folder)).await.map_err(|e| app_err("task.failed", format!("saving failed: {e}")))?
+}
+
+/// "Send to phone" on a Launch Kit: queues a copy of the kit's shorts and
+/// its caption texts for every paired phone, which fetches them at its next
+/// sync (phone_kits.rs). The song is checked against the linked folders and
+/// the kit folder is resolved here: the webview names no file. The caption
+/// texts are capped again in Rust.
+#[tauri::command]
+pub async fn phone_send_kit(
+    app: AppHandle,
+    song: String,
+    folder_name: String,
+    previous_folder: Option<String>,
+    captions: crate::phone_kits::KitCaptions,
+) -> Result<crate::phone_kits::KitSent, String> {
+    let inner = state_inner(&app)?;
+    if inner.demo.load(Ordering::Relaxed) {
+        return Err(app_err("phone.sample", "Sample data can't be sent to a phone.").into());
+    }
+    let scope = crate::scope::Scope::load(&app)?;
+    let owner = crate::kits::kit_owner(&scope.known_file(&song)?.to_string_lossy());
+    let output = scope.output_folder().map(Path::to_path_buf);
+    let (on, phones) = {
+        let store = lock(&inner.store);
+        (store.enabled && inner.port().is_some(), store.devices.iter().map(|d| d.id.clone()).collect::<Vec<_>>())
+    };
+    if !on {
+        return Err(app_err("phone.off", "Turn phone sync on first.").into());
+    }
+    let id: String = random_bytes::<8>()?.iter().map(|b| format!("{b:02x}")).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        // No export folder yet: no shorts were ever rendered, captions still go.
+        let shorts = match output {
+            Some(out) if out.is_dir() => crate::phone_kits::kit_shorts(&crate::kits::resolve_kit_dir(&out, &folder_name, &owner, previous_folder.as_deref())?),
+            _ => Vec::new(),
+        };
+        inner.kits.queue(&owner, &folder_name, &shorts, &captions, phones, id, now_ms())
+    })
+    .await
+    .map_err(|e| app_err("task.failed", format!("sending failed: {e}")))?
 }
 
 /// Removes an item and its files from the inbox (never anything filed into a song folder).
@@ -2633,6 +2700,19 @@ mod tests {
                 let verdict = if shown.as_deref() == Some(code) && inner.confirm_pair(device, now_ms()).is_ok() { "confirmed" } else { "mismatch" };
                 fs::write(dir.join("confirmed"), verdict).unwrap();
             }
+            // "Send to phone": the phone test writes `queue-kit` once it is
+            // paired; a kit with one short (bytes the test knows) is queued
+            // for every phone paired right now.
+            if dir.join("queue-kit").exists() {
+                let _ = fs::remove_file(dir.join("queue-kit"));
+                let short = dir.join("Hook.mp4");
+                let bytes: Vec<u8> = (0..crate::phone_kits::KIT_CHUNK_BYTES + 4321).map(|i| ((i * 7) % 256) as u8).collect();
+                fs::write(&short, &bytes).unwrap();
+                let phones: Vec<String> = lock(&inner.store).devices.iter().map(|d| d.id.clone()).collect();
+                let caps = crate::phone_kits::KitCaptions { announce: "Out Friday.".into(), teaser: "Not ready for this one.".into(), release_day: String::new() };
+                inner.kits.queue("e2e-song", "Velvet Bloom", &[short], &caps, phones, "00000000000000e2".into(), now_ms()).unwrap();
+                fs::write(dir.join("kit-queued"), "").unwrap();
+            }
             std::thread::sleep(Duration::from_millis(100));
         }
         let list = inner.inbox.list();
@@ -3060,8 +3140,27 @@ mod tests {
         assert_eq!(listed[0].item.phone_name, "Pixel");
         assert_eq!(fs::read(&listed[0].files[0].path).unwrap(), b"hello");
         assert!(dir.join("phone-inbox").join("index.json").is_file(), "next to phone-sync.json");
-        // Sample data on the desktop: nothing is received, the status still answers.
+        // A kit queued for this phone: listed, read and acknowledged over the same sealed requests.
+        // (A new second: a phone gets RATE_PER_SEC requests in one.)
+        std::thread::sleep(Duration::from_millis(1100));
+        let short = dir.join("Hook.mp4");
+        fs::write(&short, b"short bytes").unwrap();
+        let caps = crate::phone_kits::KitCaptions { announce: "Out Friday.".into(), ..Default::default() };
+        inner.kits.queue("song", "Velvet Bloom", &[short], &caps, vec![dev.id.clone()], "00000000000000aa".into(), now_ms()).unwrap();
+        let kits = call("/v1/kits", json!({}));
+        assert_eq!(kits["body"]["kits"][0]["title"], "Velvet Bloom");
+        assert_eq!(kits["body"]["kits"][0]["files"][0]["size"], 11);
+        let part = call("/v1/kits/chunk", json!({ "kitId": "00000000000000aa", "fileIndex": 0, "offset": 0 }));
+        assert_eq!(B64.decode(part["body"]["data"].as_str().unwrap()).unwrap(), b"short bytes");
+        assert_eq!(call("/v1/kits/chunk", json!({ "kitId": "00000000000000ab", "fileIndex": 0, "offset": 0 })), json!({ "ok": false, "error": "unknown kit" }));
+        assert_eq!(call("/v1/kits/ack", json!({ "kitId": "00000000000000aa" }))["ok"], true);
+        assert_eq!(call("/v1/kits", json!({}))["body"]["kits"], json!([]));
+        assert!(dir.join("phone-inbox").join("kits").join("index.json").is_file(), "next to the inbox");
+        std::thread::sleep(Duration::from_millis(1100));
+        // Sample data on the desktop: nothing is received or sent, the status still answers.
         inner.demo.store(true, Ordering::Relaxed);
+        assert_eq!(call("/v1/kits", json!({})), json!({ "ok": false, "error": "demo" }));
+        assert_eq!(call("/v1/kits/chunk", json!({ "kitId": "00000000000000aa", "fileIndex": 0, "offset": 0 })), json!({ "ok": false, "error": "demo" }));
         assert_eq!(call("/v1/ideas", json!({ "ideas": [{ "id": "i1", "title": "t" }] })), json!({ "ok": false, "error": "demo" }));
         assert_eq!(call("/v1/prods", json!({ "prods": [{ "id": "p1", "url": "https://www.youtube.com/watch?v=aBcD1234xyz" }] })), json!({ "ok": false, "error": "demo" }));
         assert_eq!(call("/v1/upload/start", json!({ "itemId": "m2", "itemType": "memo", "fileIndex": 0, "fileCount": 1, "name": "a.m4a", "size": 1 }))["error"], "demo");

@@ -16,7 +16,7 @@ import { lookAgain, PROBE_TIMEOUT_MS, SAVED_TIMEOUT_MS, withFound, type LookProg
 import { completePairing, computerIdOf } from "./lib/handshake";
 import type { PairOffer, Pairing } from "./lib/pairing";
 import { createPendingSaves } from "./lib/pendingSave";
-import { clearCache, decodeEdits, decodeList, KEYS, loadAll, mergeById, mergeEdits, phoneKV, saveCache, saveRow, type KV, type LibraryCache, type Row } from "./lib/persist";
+import { clearCache, decodeEdits, decodeList, KEYS, loadAll, mergeById, mergeEdits, phoneKV, readAtomic, saveCache, saveRow, writeAtomic, type KV, type LibraryCache, type Row } from "./lib/persist";
 import { onForeground } from "./lib/syncGate";
 import { clip, safeFileName } from "./lib/text";
 import { desktopIsOlder } from "./lib/update";
@@ -68,7 +68,8 @@ import {
   type OutState,
   type OutType,
 } from "./lib/outbox";
-import { dataFS, fileExists, readChunk, removeItemFiles, sweepOutbox, sweepRecordings } from "./files";
+import { dataFS, fileExists, kitSink, readChunk, removeItemFiles, roomFor, sweepKits, sweepOutbox, sweepRecordings } from "./files";
+import { fetchKits, parseStoredKits, type PhoneKit } from "./lib/kits";
 
 const PAIRING_KEY = "hivo.pairing.v1";
 const SENDING_AWAKE_TAG = "hivo-sending";
@@ -88,6 +89,10 @@ export type AppState = {
   errorDetail: string | null;
   ideas: Idea[];
   outbox: OutItem[];
+  /** Kits sent from the computer (shorts + captions), newest first. */
+  kits: PhoneKit[];
+  /** A kit arriving right now: how far. */
+  kitProgress: { id: string; done: number; total: number } | null;
   extrasError: ExtrasError | null;
   /** The outbox item being sent right now. */
   sending: string | null;
@@ -115,6 +120,8 @@ let state: AppState = {
   errorDetail: null,
   ideas: [],
   outbox: [],
+  kits: [],
+  kitProgress: null,
   extrasError: null,
   sending: null,
   desktopOutdated: false,
@@ -272,6 +279,59 @@ function replaceOut(item: OutItem): void {
 
 const randomId = () => newId(getRandomBytes);
 
+// ---- Kits from the computer ----
+
+const KITS_FILE = "kits.json";
+/** kits.json couldn't be read: nothing is fetched, saved or swept until it can. */
+let kitsBlocked = false;
+let kitsSaving: Promise<void> = Promise.resolve();
+
+function setKits(kits: PhoneKit[]): void {
+  setState({ kits });
+  const text = JSON.stringify(kits);
+  kitsSaving = kitsSaving.then(() => writeAtomic(dataFS, KITS_FILE, text)).catch((e) => console.warn("Hivo: could not save the kits list", e));
+}
+
+async function loadKits(): Promise<void> {
+  const read = await readAtomic(dataFS, KITS_FILE);
+  if (!read.ok) {
+    kitsBlocked = true;
+    console.warn("Hivo: the kits list can't be read", read.error);
+    return;
+  }
+  const kits = parseStoredKits(read.raw);
+  sweepKits(new Set(kits.map((k) => k.id)));
+  setState({ kits });
+}
+
+/** Deletes a kit from the phone (its shorts and captions). The computer keeps its own. */
+export async function removeKit(id: string): Promise<void> {
+  if (!state.kits.some((k) => k.id === id)) return;
+  setKits(state.kits.filter((k) => k.id !== id));
+  await kitSink.remove(id).catch((e) => console.warn("Hivo: could not delete a kit's files", e));
+}
+
+/** The kits part of a sync (lib/kits.ts). An older computer or sample data: no kits. */
+async function pullKits(call: (path: string, payload: unknown) => Promise<unknown>, pairing: Pairing, live: () => boolean): Promise<void> {
+  if (kitsBlocked) return;
+  const io = { call, sink: kitSink, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now: Date.now, live, room: roomFor };
+  try {
+    await fetchKits(io, state.kits, pairing.desktopName, {
+      kit: (kits) => live() && setKits(kits),
+      progress: (id, done, total) => {
+        if (!live()) return;
+        // A short is coming in: the screen stays on until it has (like an upload).
+        stayAwake(true);
+        setState({ kitProgress: { id, done, total } });
+      },
+    });
+  } finally {
+    stayAwake(false);
+    setState({ kitProgress: null });
+  }
+  if (!live()) throw new CancelledError();
+}
+
 // ---- Ideas ----
 
 /** A new idea (empty ones aren't sent); returns its id. */
@@ -406,6 +466,7 @@ export async function load(): Promise<void> {
     // expo-audio's takes never adopted (killed while recording: unplayable).
     sweepRecordings();
     setState({ ideas, outbox, storage: { blocked: [...blocked], saveFailed: false } });
+    await loadKits();
     if (pruned.removed.length > 0 || ideas.length !== got.ideas.length || outbox.length !== got.outbox.length) void flushExtras();
 
     const p = await readPairing();
@@ -651,6 +712,8 @@ async function runExtras(call: (path: string, payload: unknown) => Promise<unkno
     setIdeas(applyIdeaStatuses(state.ideas, statuses));
     setOutbox(applyOutStatuses(state.outbox, statuses));
     setState({ extrasError: held ?? (linksOutdated ? "outdated" : null) });
+    // Last: what the computer sent to this phone ("Send to phone" on a kit).
+    await pullKits(call, pairing, live);
   } catch (e) {
     if (e instanceof SyncError && (e.code === "outdated" || e.code === "demo")) setState({ extrasError: e.code });
     else throw e;

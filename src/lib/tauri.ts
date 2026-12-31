@@ -463,6 +463,12 @@ export async function revealInFileManager(path: string): Promise<void> {
 
 // ---- Phone sync (src-tauri/src/phone_sync.rs, docs/PHONE-SYNC.md) ----
 export const phoneSyncStatus = (): Promise<PhoneSyncStatus> => invoke("phone_sync_status");
+/** "Send to phone": queues the kit's shorts (found by Rust in the kit
+ * folder) and these caption texts for every paired phone, which fetches
+ * them at its next sync. */
+export const phoneSendKit = (
+  args: KitOwner & { folderName: string; captions: { announce: string; teaser: string; releaseDay: string } },
+): Promise<{ phones: number; shorts: number; captions: number }> => invoke("phone_send_kit", args);
 /** Opens (true) or closes (false) the local network port; saved. */
 export const phoneSyncEnable = (on: boolean): Promise<PhoneSyncStatus> => invoke("phone_sync_enable", { on, lang: currentLang() });
 /** A new device and its QR url. The key in it is never returned again. */

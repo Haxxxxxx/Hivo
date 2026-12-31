@@ -8,6 +8,7 @@ import { toB64url } from "./bytes";
 import { createClient, SyncError, type Transport } from "./client";
 import { waitForConfirmation } from "./confirm";
 import { completePairing } from "./handshake";
+import { KIT_CHUNK_BYTES, fetchKits, parseKitList, type KitSink } from "./kits";
 import { parsePairingUrl } from "./pairing";
 import { createIdea, ideaPayload, parseIdeaResults } from "./ideas";
 import { MAX_CHUNK_BYTES, parseInboxStatuses, uploadItem, type OutItem } from "./outbox";
@@ -16,7 +17,7 @@ import { applyLinkResults, linksToPush, pushLinks } from "./prodLink";
 const dir = process.env.HIVO_E2E_DIR;
 
 describe.skipIf(!dir)("phone ↔ desktop, for real", () => {
-  it("pairs with the v1.2 QR, confirms the code on the desktop, pushes an idea, uploads a sketch in chunks, reads the statuses", async () => {
+  it("pairs with the v1.2 QR, confirms the code on the desktop, pushes an idea, uploads a sketch in chunks, reads the statuses, fetches a kit", async () => {
     const d = dir as string;
     for (let i = 0; i < 600 && !existsSync(join(d, "ready")); i++) await new Promise((r) => setTimeout(r, 100));
     const port = Number(readFileSync(join(d, "ready"), "utf8"));
@@ -132,6 +133,40 @@ describe.skipIf(!dir)("phone ↔ desktop, for real", () => {
       expect(statuses.get("sketch1")?.status).toBe("new");
       expect(statuses.get("idea1")?.status).toBe("new");
       await expect(call("/v1/upload/chunk", { itemId: "nope", fileIndex: 0, offset: 0, data: "" })).rejects.toBeInstanceOf(SyncError);
+
+      // "Send to phone" on the computer: nothing waits before, then one kit with a short.
+      const pause = () => new Promise<void>((r) => setTimeout(r, 1100)); // the computer answers 10 requests a second per phone
+      await pause();
+      expect(parseKitList(await call("/v1/kits", {}))).toEqual([]);
+      writeFileSync(join(d, "queue-kit"), "");
+      for (let i = 0; i < 100 && !existsSync(join(d, "kit-queued")); i++) await new Promise((r) => setTimeout(r, 50));
+      expect(existsSync(join(d, "kit-queued"))).toBe(true);
+      const got = new Map<string, Uint8Array>();
+      const sink: KitSink = {
+        begin: async (k, i) => void got.set(`${k}/${i}`, new Uint8Array()),
+        append: async (k, i, b) => {
+          const old = got.get(`${k}/${i}`)!;
+          const next = new Uint8Array(old.length + b.length);
+          next.set(old);
+          next.set(b, old.length);
+          got.set(`${k}/${i}`, next);
+        },
+        uri: (k, i) => `mem:${k}/${i}`,
+        remove: async (k) => void [...got.keys()].filter((x) => x.startsWith(`${k}/`)).forEach((x) => got.delete(x)),
+      };
+      const kitIo = { call, sink, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), now: Date.now, live: () => true };
+      const fetched = await fetchKits(kitIo, [], "Test desk");
+      expect(fetched.received).toBe(1);
+      expect(fetched.kits[0]).toMatchObject({ id: "00000000000000e2", title: "Velvet Bloom", from: "Test desk", captions: { announce: "Out Friday.", teaser: "Not ready for this one.", releaseDay: "" }, files: [{ index: 0, name: "Hook", size: KIT_CHUNK_BYTES + 4321 }] });
+      // The exact bytes of the computer's file, read in two sealed chunks and checked against its SHA-256.
+      expect(got.get("00000000000000e2/0")).toEqual(Uint8Array.from({ length: KIT_CHUNK_BYTES + 4321 }, (_, i) => (i * 7) % 256));
+      await pause();
+      // Acknowledged: it no longer waits for this phone, and still does for the other one.
+      expect(parseKitList(await call("/v1/kits", {}))).toEqual([]);
+      expect(parseKitList(await old("/v1/kits", {}))?.map((k) => k.id)).toEqual(["00000000000000e2"]);
+      // A kit that isn't there, a read past the end: refused.
+      await expect(call("/v1/kits/chunk", { kitId: "00000000000000e2", fileIndex: 0, offset: 0 })).rejects.toBeInstanceOf(SyncError);
+      await expect(old("/v1/kits/chunk", { kitId: "00000000000000e2", fileIndex: 0, offset: KIT_CHUNK_BYTES * 9 })).rejects.toBeInstanceOf(SyncError);
     } finally {
       writeFileSync(join(d, "stop"), "");
     }
