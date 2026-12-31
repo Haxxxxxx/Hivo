@@ -34,11 +34,14 @@ export function Tabs<K extends string>({
   value,
   onChange,
   label,
+  small = false,
 }: {
   tabs: { id: K; label: string; count?: number }[];
   value: K;
   onChange: (id: K) => void;
   label: string;
+  /** Inside a panel: plain 14px labels instead of the page's caps. */
+  small?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const move = (by: number) => {
@@ -52,7 +55,7 @@ export function Tabs<K extends string>({
       ref={list}
       role="tablist"
       aria-label={label}
-      className="flex flex-wrap gap-6 border-b border-rule"
+      className={`flex flex-wrap border-b border-rule ${small ? "gap-5" : "gap-6"}`}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") (e.preventDefault(), move(1));
         else if (e.key === "ArrowLeft") (e.preventDefault(), move(-1));
@@ -69,7 +72,7 @@ export function Tabs<K extends string>({
             aria-selected={on}
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(t.id)}
-            className={`-mb-px flex min-h-10 items-center gap-2 border-b-2 font-display text-[19px] font-semibold uppercase leading-none tracking-[0.04em] ${
+            className={`-mb-px flex min-h-10 items-center gap-2 border-b-2 ${small ? "px-0.5 text-sm font-semibold" : "font-display text-[19px] font-semibold uppercase leading-none tracking-[0.04em]"} ${
               on ? "border-cream text-cream" : "border-transparent text-engrave hover:text-body"
             }`}
           >

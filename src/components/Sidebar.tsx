@@ -25,6 +25,7 @@ const T = dict(
     crew: "Crew",
     inbox: "Inbox",
     people: "People",
+    insights: "Insights",
     cleanup: "Cleanup",
     settings: "Settings",
     feedback: "Feedback",
@@ -46,6 +47,7 @@ const T = dict(
     crew: "Crew",
     inbox: "Réception",
     people: "Personnes",
+    insights: "Chiffres",
     cleanup: "Nettoyage",
     settings: "Réglages",
     feedback: "Ton avis",
@@ -112,6 +114,7 @@ export function Sidebar() {
     { id: "inbox", label: t.inbox, count: inboxNew },
     { id: "digger", label: "Digger", dot: digUnseen },
     { id: "people", label: t.people },
+    { id: "insights", label: t.insights },
     { id: "cleanup", label: t.cleanup },
   ];
 

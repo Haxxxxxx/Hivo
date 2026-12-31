@@ -7,6 +7,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Sidebar } from "./components/Sidebar";
 import { SectionTabs } from "./components/SectionTabs";
 import { Dashboard } from "./components/Dashboard";
+import { HomeView } from "./components/home/HomeView";
 import { SongsView } from "./components/songs/SongsView";
 import { SongPage } from "./components/songs/SongPage";
 import { ToastHost } from "./components/ToastHost";
@@ -426,7 +427,8 @@ export default function App() {
         <NotSavingStrip />
         <LocationNotice />
         <SectionTabs />
-        {view === "dashboard" && <Dashboard />}
+        {view === "dashboard" && <HomeView />}
+        {view === "insights" && <Dashboard />}
         {view === "library" && <SongsView />}
         {view === "song" && <SongPage key={songPath ?? ""} />}
         {view === "duplicates" && <DuplicatesView />}

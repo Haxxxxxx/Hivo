@@ -3,7 +3,7 @@
 // Pure: the menu and the tab bar both read this.
 import type { View } from "../store/useAppStore";
 
-export type SectionId = "home" | "songs" | "releases" | "launch" | "crew" | "inbox" | "digger" | "people" | "cleanup" | "settings";
+export type SectionId = "home" | "songs" | "releases" | "launch" | "crew" | "inbox" | "digger" | "people" | "insights" | "cleanup" | "settings";
 
 /** The screens of each destination; the first is where the menu entry goes. */
 export const SECTION_VIEWS: Record<SectionId, View[]> = {
@@ -15,6 +15,7 @@ export const SECTION_VIEWS: Record<SectionId, View[]> = {
   inbox: ["inbox"],
   digger: ["digger"],
   people: ["people"],
+  insights: ["insights"],
   cleanup: ["leftovers", "duplicates"],
   settings: ["settings"],
 };
