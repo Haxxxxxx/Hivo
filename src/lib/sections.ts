@@ -28,17 +28,23 @@ export function sectionOf(view: View): SectionId {
   return "home";
 }
 
-/** Screens that are never a tab: a page reached from inside a destination
- * (one song), or a view picked by a switch or tabs on the page itself
- * (Releases by date, the three Cleanup tabs). */
-const DETAIL: View[] = ["song", "calendar", "leftovers", "issues", "duplicates"];
+/** Screens that are never a tab above the page: a page reached from inside
+ * a destination (one song), or a view picked by a switch or tabs on the page
+ * itself (Releases by date, the three Cleanup tabs, the four crew pages). */
+const DETAIL: View[] = ["song", "calendar", "leftovers", "issues", "duplicates", "crewBoard", "crewReleases", "crewMembers", "crewSettings"];
 
 /** The crew's members and settings pages are the owner's. */
 const OWNER_ONLY: View[] = ["crewMembers", "crewSettings"];
 
 /** The tabs to show above a screen: its destination's screens, or none when
- * the destination has only one. */
-export function tabsFor(view: View, crewOwner: boolean): View[] {
-  const views = SECTION_VIEWS[sectionOf(view)].filter((v) => !DETAIL.includes(v) && (crewOwner || !OWNER_ONLY.includes(v) || v === view));
+ * the destination has only one or draws its own. */
+export function tabsFor(view: View): View[] {
+  const views = SECTION_VIEWS[sectionOf(view)].filter((v) => !DETAIL.includes(v));
   return views.length > 1 ? views : [];
+}
+
+/** The crew pages' own tabs (under the page header): Members and Crew
+ * settings only for the owner, plus the one a member is standing on. */
+export function crewTabs(view: View, crewOwner: boolean): View[] {
+  return SECTION_VIEWS.crew.filter((v) => crewOwner || !OWNER_ONLY.includes(v) || v === view);
 }

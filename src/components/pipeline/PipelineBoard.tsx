@@ -29,7 +29,7 @@ export function PipelineBoard() {
         <SourceError />
         <div className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center text-sm text-engrave">
           <span>{scope === "crew" ? tr(T_PIPELINE).emptyCrew : tr(T_PIPELINE).emptyMine}</span>
-          <AddColumn compact />
+          {scope !== "crew" && <AddColumn compact />}
         </div>
       </>
     );
@@ -107,6 +107,7 @@ export function PipelineBoard() {
                                 <CrewMovedMark stage={item.crewMoved} />
                               </span>
                               {item.badge && <DawBadge short={item.badge.short} label={item.badge.label} />}
+                              {item.mark}
                             </div>
                             {item.card}
                             {/* The card's colour and "move to": in the corner, off the title's line. */}
@@ -125,7 +126,8 @@ export function PipelineBoard() {
             </section>
           );
         })}
-        <AddColumn />
+        {/* The crew page has it in the strip above the board. */}
+        {scope !== "crew" && <AddColumn />}
       </div>
     </>
   );

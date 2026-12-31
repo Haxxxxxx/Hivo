@@ -43,7 +43,7 @@ export function PipelineTable() {
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <SourceError />
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-rule px-6 py-2" role="group" aria-label={t.columnsShown}>
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-rule py-2" role="group" aria-label={t.columnsShown}>
         <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.14em] text-engrave">{t.show}</span>
         {groups.map(({ column, items }) => {
           const on = !hidden.includes(column.id);
@@ -64,7 +64,7 @@ export function PipelineTable() {
           </button>
         )}
       </div>
-      <div className="flex-1 overflow-auto px-6 pb-4">
+      <div className="flex-1 overflow-auto pb-4">
         <table className="w-full border-collapse text-sm">
           <thead className="sticky top-0 bg-chassis">
             <tr>

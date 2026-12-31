@@ -17,7 +17,8 @@ const primary = `${btnPrimary} shrink-0`;
 const secondary = `${btn} shrink-0`;
 
 
-const T = dict(
+/** Also read by the crew pages (CrewViews), which word the same actions. */
+export const T_CREW_PANEL = dict(
   {
     privacy:
       'Share chosen songs with your crew: everyone sees them on the crew board, the calendar and in "who\'s on what". For each shared song the crew sees its title, stage, BPM, key, tags, credits, release date, whether it has a mixdown and whether it\'s up to date, whether its Launch Kit is accepted, and when the project was last saved. They also see your crew and display names (not your email, which only the sign-in service keeps). Never audio, file paths, samples, notes or track names. Stored in the EU (Ireland).',
@@ -269,6 +270,8 @@ const T = dict(
 );
 
 /** Settings → Crew: sign in, create or join a crew, invite, sync. */
+const T = T_CREW_PANEL;
+
 export function CrewPanel() {
   const crew = useCrewStore();
   const t = tr(T);
@@ -330,7 +333,7 @@ export function RemovedNotice({ floating = false }: { floating?: boolean }) {
   );
 }
 
-function useAction() {
+export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (fn: () => Promise<unknown>) => {
@@ -416,10 +419,10 @@ function SignIn() {
 const CREW_NAME_MAX = 80;
 const DISPLAY_NAME_MAX = 60;
 /** create_crew / join_crew refuse an 11th crew. */
-const MAX_CREWS = 10;
+export const MAX_CREWS = 10;
 
 /** First crew, or (`another`) one more next to the crews I'm already in. */
-function CreateOrJoin({ another = false, onDone }: { another?: boolean; onDone?: () => void }) {
+export function CreateOrJoin({ another = false, onDone }: { another?: boolean; onDone?: () => void }) {
   const createCrew = useCrewStore((s) => s.createCrew);
   const joinCrew = useCrewStore((s) => s.joinCrew);
   const signOut = useCrewStore((s) => s.signOut);
@@ -589,25 +592,28 @@ export function CrewStatus() {
 }
 
 /** My rows on the crew server, the ones this computer doesn't know first,
- * with Remove for those (and for duplicates of a song shared from here). */
-function MyServerShares() {
+ * with Remove for those (and for duplicates of a song shared from here).
+ * `shown` (the crew settings page): the page has its own "Show the N songs"
+ * button, so only the list is drawn, when it says so. */
+export function MyServerShares({ shown }: { shown?: boolean } = {}) {
   const songs = useCrewStore((s) => s.songs);
   const crewId = useCrewStore((s) => s.activeCrewId);
   const userId = useCrewStore((s) => s.userId);
   const remove = useCrewStore((s) => s.removeServerShares);
   const workspace = useAppStore((s) => s.workspace);
   const demoMode = useAppStore((s) => s.demoMode);
-  const [open, setOpen] = useState(false);
+  const [own, setOpen] = useState(false);
+  const open = shown ?? own;
   const { busy, error, run } = useAction();
   // On sample data the workspace isn't yours: every row would look unknown.
   if (!crewId || !userId || demoMode) return null;
   const rows = myServerShares(songs, workspace, { crewId, userId });
   const unknown = rows.filter((r) => !r.local);
-  if (!rows.length) return null;
+  if (!rows.length || shown === false) return null;
   const t = tr(T);
   return (
-    <div className="rounded-md border border-rule px-3 py-2 text-xs">
-      <div className="flex items-center gap-3">
+    <div className={shown === undefined ? "rounded-md border border-rule px-3 py-2 text-xs" : "text-[13px]"}>
+      <div className={shown === undefined ? "flex items-center gap-3" : "hidden"}>
         <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-engrave">
           {t.serverTitle(rows.length)}
           {unknown.length > 0 && t.notHere(unknown.length)}

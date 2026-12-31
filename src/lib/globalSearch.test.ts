@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Album, Person, ProjectInfo, Workspace } from "../types";
 import { hitCount, searchAll } from "./globalSearch";
-import { sectionOf, tabsFor } from "./sections";
+import { crewTabs, sectionOf, tabsFor } from "./sections";
 
 const song = (name: string, over: Partial<ProjectInfo> = {}) => ({ path: `/p/${name}.flp`, name, isTemplate: false, ...over }) as unknown as ProjectInfo;
 const album = (title: string) => ({ id: title, title, trackPaths: [] }) as unknown as Album;
@@ -57,19 +57,22 @@ describe("the menu's destinations", () => {
   });
 
   it("shows tabs only where a destination has several screens", () => {
-    expect(tabsFor("library", false)).toEqual([]);
-    expect(tabsFor("song", false)).toEqual([]);
-    expect(tabsFor("albums", false)).toEqual([]);
-    expect(tabsFor("calendar", false)).toEqual([]);
-    expect(tabsFor("leftovers", false)).toEqual([]);
-    expect(tabsFor("issues", false)).toEqual([]);
-    expect(tabsFor("digger", false)).toEqual([]);
+    expect(tabsFor("library")).toEqual([]);
+    expect(tabsFor("song")).toEqual([]);
+    expect(tabsFor("albums")).toEqual([]);
+    expect(tabsFor("calendar")).toEqual([]);
+    expect(tabsFor("leftovers")).toEqual([]);
+    expect(tabsFor("issues")).toEqual([]);
+    expect(tabsFor("digger")).toEqual([]);
+    // The crew pages draw their tabs under their own header.
+    expect(tabsFor("crewBoard")).toEqual([]);
+    expect(tabsFor("crewSettings")).toEqual([]);
   });
 
   it("keeps the crew's members and settings pages for the owner", () => {
-    expect(tabsFor("crewBoard", true)).toEqual(["crewBoard", "crewReleases", "crewMembers", "crewSettings"]);
-    expect(tabsFor("crewBoard", false)).toEqual(["crewBoard", "crewReleases"]);
+    expect(crewTabs("crewBoard", true)).toEqual(["crewBoard", "crewReleases", "crewMembers", "crewSettings"]);
+    expect(crewTabs("crewBoard", false)).toEqual(["crewBoard", "crewReleases"]);
     // A member who lands on one still sees where they are.
-    expect(tabsFor("crewMembers", false)).toEqual(["crewBoard", "crewReleases", "crewMembers"]);
+    expect(crewTabs("crewMembers", false)).toEqual(["crewBoard", "crewReleases", "crewMembers"]);
   });
 });
