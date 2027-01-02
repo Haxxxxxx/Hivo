@@ -27,7 +27,7 @@ tauri-plugin-dialog = "2"
 # `releases` bucket of the crew's Supabase project (see tauri.conf.json).
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-plugin-process = "2"
-walkdir = "2.5.0"
+walkdir = "3.1.1"
 trash = "5"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Mixdowns (wav, mp3, ogg, flac) and what phones export (BandLab's M4A: AAC or
