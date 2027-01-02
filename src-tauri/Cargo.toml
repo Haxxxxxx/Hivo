@@ -39,7 +39,7 @@ tokio = { version = "1.53.2", features = ["time"] }
 base64 = "0.23"
 rustfft = "6"
 flate2 = "1"
-quick-xml = "0.42"
+quick-xml = "0.43"
 tiny_http = "0.12"
 chacha20poly1305 = "0.11"
 # Phone pairing v1.2 (docs/PHONE-SYNC.md): X25519 + HKDF-SHA256 derive the
